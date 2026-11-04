@@ -10,6 +10,12 @@ import TikTok from '../assets/login/TikTok.png';
 import ImageBG from '../assets/login/ImageBG.png';
 import GroupImg from '../assets/login/GroupImage.png';
 
+const isAdminUser = (profile) =>
+  profile?.role === 'ADMIN' ||
+  profile?.role === 'HOST' ||
+  profile?.roles?.includes?.('ADMIN') ||
+  profile?.roles?.includes?.('HOST');
+
 export default function LogInPage() {
   const [submitError, setSubmitError] = useState(null);
   const { login, user } = useAuth();
