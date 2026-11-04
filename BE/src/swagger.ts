@@ -1,4 +1,5 @@
 import swaggerJSDoc from "swagger-jsdoc";
+import { SERVER_URL } from "./configs";
 
 const options = {
   definition: {
@@ -10,7 +11,7 @@ const options = {
     },
     servers: [
       {
-        url: "https://moda-production.up.railway.app",
+        url: SERVER_URL || "https://moda-production.up.railway.app",
       },
     ],
     components: {
