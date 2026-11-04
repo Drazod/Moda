@@ -5,6 +5,7 @@ import { prisma } from "..";
 import jwt from "jsonwebtoken";
 import { hashSync, compareSync } from "bcryptjs";
 import { JWT_SECRET } from "../configs";
+import { toPublicUser } from "../utils/publicUser";
 
 export const Register = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -152,7 +153,7 @@ export const Login = async (req: Request, res: Response) => {
       { expiresIn: "1h" }
     );
 
-    res.status(200).json({ user, token });
+    res.status(200).json({ user: toPublicUser(user), token });
   } catch (error) {
     res.status(500).json({ message: "Internal server error" });
   }
@@ -460,5 +461,5 @@ export const someFunction = (req: Request, res: Response) => {
   if (!req.user) {
     return res.status(401).json({ message: "User not authenticated" });
   }
-  res.json(req.user);
+  res.json(toPublicUser(req.user));
 };

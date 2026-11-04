@@ -134,6 +134,7 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
 import { Request, Response } from 'express';
 import { prisma } from '..';
 import { uploadToFirebase, deleteImageFromFirebaseAndPrisma } from '../services/upload.services';
+import { toPublicUser } from '../utils/publicUser';
 
 export const userProfile = async (req: Request, res: Response) => {
     if (!req.user) return res.status(401).json({ message: "User not authenticated" });
@@ -149,7 +150,7 @@ export const userProfile = async (req: Request, res: Response) => {
                 managedBranch: true
             }
         });
-        res.status(200).json({message: "User Profile: ", user: user});
+        res.status(200).json({message: "User Profile: ", user: toPublicUser(user)});
     } catch (error) {
         res.status(500).json({ message: 'Internal server error' });
     }
