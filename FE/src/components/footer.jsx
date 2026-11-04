@@ -88,7 +88,7 @@ const Footer = () => {
 
             <p className="mt-6 text-gray-500 text-sm">
               Copyright 2023 MODA, Inc. Terms & Privacy
-              <p>Phone number: {contact.phone_number}</p>
+              <span className="block">Phone number: {contact.phone_number}</span>
             </p>
 
           </div>
