@@ -48,7 +48,9 @@ import {
 // ============================================================================
 // CONSTANTS
 // ============================================================================
-const SOCKET_URL = "https://moda-production.up.railway.app";
+const SOCKET_URL = import.meta.env.DEV
+  ? window.location.origin
+  : "https://moda-production.up.railway.app";
 
 // ============================================================================
 // MAIN COMPONENT

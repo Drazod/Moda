@@ -1,43 +1,45 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@': '/src',
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const target = env.MODA_API_TARGET || 'https://moda-production.up.railway.app';
+  const apiPaths = [
+    '/auth', '/clothes', '/cart', '/category', '/cartItem', '/user',
+    '/vnpay', '/momo', '/file', '/admin', '/metrics', '/report',
+    '/notice', '/log', '/search', '/points', '/refund', '/comments',
+    '/shipping', '/coupon', '/order', '/branch', '/friendship', '/chat',
+    '/virtual-tryon', '/posts', '/devices', '/c2c', '/inventory',
+  ];
+
+  return {
+    plugins: [react()],
+    resolve: {
+      alias: {
+        '@': '/src',
+      },
     },
-  },
-  server: {
-    proxy: {
-      '/auth': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/clothes': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/cart': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/category': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/cartItem': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/user': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/vnpay': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/momo': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/file': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/admin': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/metrics': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/report': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/notice': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/log': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/search': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/points': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/refund': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/comments': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/shipping': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/coupon': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/order': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/branch': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/friendship': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/chat': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/virtual-tryon': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/posts': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/devices': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
-      '/c2c': { target: 'https://moda-production.up.railway.app', changeOrigin: true, secure: false },
+    server: {
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        ...Object.fromEntries(apiPaths.map((path) => [
+          `^${path}(?:/|\\?|$)`,
+          {
+            target,
+            changeOrigin: true,
+            secure: false,
+            bypass(req) {
+              // Page navigation belongs to Vite, even when a page shares an API path.
+              if (
+                (req.method === 'GET' || req.method === 'HEAD') &&
+                req.headers.accept?.includes('text/html')
+              ) return req.url;
+            },
+          },
+        ])),
+        '/socket.io': { target, changeOrigin: true, secure: false, ws: true },
+      },
     },
-  },
+  };
 });
