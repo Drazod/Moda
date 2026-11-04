@@ -544,10 +544,10 @@ const ProductDetail = () => {
                   product={product}
                   selectedSize={selectedSize}
                   requestedQty={qty}
-                  onSelect={(fulfillmentChoice) => {
+                  onSelect={async (fulfillmentChoice) => {
                     setFulfillmentData(fulfillmentChoice);
                     const sizeId = getSelectedSizeId();
-                    const safeQty = Math.max(1, Math.min(qty, maxAllowed));
+                    const safeQty = Math.max(1, Math.min(fulfillmentChoice.totalQty ?? qty, maxAllowed));
                     
                     // Convert fulfillment data to API format
                     let fulfillmentPayload = { method: fulfillmentChoice.method };
@@ -568,13 +568,14 @@ const ProductDetail = () => {
                     }
                     
                     // Add to cart with fulfillment metadata
-                    addToCart(product, {
+                    const added = await addToCart(product, {
                       selectedColor,
                       selectedSize,
                       sizeId,
                       qty: safeQty,
                       fulfillment: fulfillmentPayload
                     });
+                    if (!added) return;
 
                     // Show success message based on fulfillment method
                     if (fulfillmentChoice.method === 'ship') {
@@ -586,7 +587,7 @@ const ProductDetail = () => {
                         toast.success(`Added! Pickup ${option.pickupQty} + Ship ${option.shipQty}`);
                       } else if (option.id === 'transfer') {
                         toast.success(`Added! Will be ready for pickup on ${new Date(option.eta).toLocaleDateString()}`);
-                      } else if (option.id === 'reduce') {
+                      } else if (option.id === 'pickup' || option.id === 'reduce') {
                         toast.success(`Added ${option.pickupQty} items for pickup today`);
                       } else if (option.id === 'ship-all') {
                         toast.success('Added to cart! Will ship to home');
@@ -614,18 +615,19 @@ const ProductDetail = () => {
             {!isOutOfStock && !showFulfillment && (
               <button
                 className="mt-3 py-3 px-6 w-full rounded-lg transition text-gray-700 border border-gray-300 hover:bg-gray-50"
-                onClick={() => {
+                onClick={async () => {
                   const sizeId = getSelectedSizeId();
                   const safeQty = Math.max(1, Math.min(qty, maxAllowed));
                   if (safeQty <= 0) return;
                   // Default: ship from warehouse
-                  addToCart(product, { 
+                  const added = await addToCart(product, {
                     selectedColor, 
                     selectedSize, 
                     sizeId, 
                     qty: safeQty,
                     fulfillment: { method: 'ship' }
                   });
+                  if (!added) return;
                   toast.success('Added to cart! Default: Ship to Home');
                 }}
               >

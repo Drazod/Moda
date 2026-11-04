@@ -41,7 +41,13 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     if (fulfillmentMethod === 'ship') {
       allocateForShipping(onlineWarehouse, stores);
     } else if (fulfillmentMethod === 'pickup' && selectedStore) {
-      allocateForPickup(selectedStore, onlineWarehouse);
+      const currentStore = stores.find(b => b.branchId === selectedStore.branchId && b.quantity > 0);
+      if (currentStore) {
+        allocateForPickup(currentStore, onlineWarehouse);
+      } else {
+        setSelectedStore(null);
+        setPickupOptions(null);
+      }
     }
   };
 
@@ -143,11 +149,17 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     }
 
     if (storeQty > 0) {
+      const pickupQty = Math.min(storeQty, requestedQty);
+      const hasEnough = storeQty >= requestedQty;
       options.choices.push({
-        id: 'reduce',
-        label: `Pick up ${storeQty} today (reduce quantity)`,
-        description: 'Immediate pickup with reduced quantity',
-        pickupQty: storeQty,
+        id: hasEnough ? 'pickup' : 'reduce',
+        label: hasEnough
+          ? `Pick up ${pickupQty} today`
+          : `Pick up ${pickupQty} today (reduce quantity)`,
+        description: hasEnough
+          ? 'Immediate pickup at the selected store'
+          : 'Immediate pickup with reduced quantity',
+        pickupQty,
         shipQty: 0,
         available: true
       });
@@ -195,11 +207,25 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
   };
 
   const handlePickupOptionSelect = (option) => {
+    if (option.id === 'ship-all') {
+      const sizeData = product.sizes?.find(s => s.label === selectedSize);
+      const warehouse = sizeData?.branches?.find(b => b.branchCode === 'ONLINE-WH');
+      if (!warehouse || warehouse.quantity < requestedQty) return;
+      onSelect?.({
+        method: 'ship',
+        allocation: {
+          items: [{ branchId: warehouse.branchId, branchCode: warehouse.branchCode, location: warehouse.branchName, quantity: requestedQty }],
+          complete: true,
+        },
+        totalQty: requestedQty,
+      });
+      return;
+    }
     onSelect?.({
       method: 'pickup',
       store: pickupOptions.store,
       option: option,
-      totalQty: requestedQty
+      totalQty: option.id === 'reduce' ? option.pickupQty : requestedQty
     });
   };
 

@@ -13,8 +13,6 @@ import toast from "react-hot-toast";
 const CartContext = createContext();
 
 // ===== Helpers =====
-const SYNC_DEBOUNCE_MS = 200;
-
 // Chuẩn hoá map item từ API -> FE
 const mapCartItems = (apiItems = []) =>
   apiItems.map((item) => ({
@@ -31,7 +29,7 @@ const mapCartItems = (apiItems = []) =>
     sizeId: item.sizeId,
     label: item.Size?.label ?? "",
     selectedColor: item.selectedColor ?? null,
-    selectedSize: item.selectedSize ?? null,
+    selectedSize: item.Size?.label ?? item.selectedSize ?? null,
     // Fulfillment data
     fulfillmentMethod: item.fulfillmentMethod ?? null,
     sourceBranchId: item.sourceBranchId ?? null,
@@ -69,98 +67,73 @@ export function CartProvider({ children }) {
   const { user } = useAuth();
 
   // Dùng để chỉ tạo/fetch cart một lần mỗi user đăng nhập
-  const cartCreatedUserIdRef = useRef(null);
+  const cartInitializationRef = useRef(null);
 
-  // Dùng để bỏ qua sync lần mount đầu
-  const isFirstSync = useRef(true);
-
-  // Khoá chống re-entrancy trong khi sync
-  const syncingRef = useRef(false);
-
-  // Debounce timer cho sync
-  const debounceTimerRef = useRef(null);
-
-  // Lưu JSON string của canonical gần nhất để tránh setItems lại y chang
-  const lastCanonicalRef = useRef(null);
-
-  // Ghi nhớ item vừa thay đổi gần nhất để chỉ sync 1 item thay vì cả mảng
-  const lastChangedItemRef = useRef(null);
+  // Serialize writes and use server records (including cartItemId) as the source of truth.
+  const mutationQueueRef = useRef(Promise.resolve());
+  const activeUserIdRef = useRef(user?.id);
+  activeUserIdRef.current = user?.id;
 
   // ============ RESET khi logout ============
   useEffect(() => {
     if (!user) {
-      cartCreatedUserIdRef.current = null;
+      cartInitializationRef.current = null;
       setItems([]);
-      lastCanonicalRef.current = null;
-      lastChangedItemRef.current = null;
     }
   }, [user?.id]);
 
   // ============ Khi login: tạo cart nếu cần + fetch cart ============
   useEffect(() => {
+    let cancelled = false;
     const syncOnLogin = async () => {
-      if (user?.id && cartCreatedUserIdRef.current !== user.id) {
-        cartCreatedUserIdRef.current = user.id;
+      if (user?.id) {
+        if (cartInitializationRef.current?.userId !== user.id) {
+          cartInitializationRef.current = {
+            userId: user.id,
+            promise: axiosInstance.post('/cart/create').then(() => fetchCanonical()),
+          };
+        }
         try {
-          await axiosInstance.post("/cart/create"); // nếu đã tồn tại sẽ bỏ qua
-        } catch {}
-        try {
-          const canonical = await fetchCanonical();
-          lastCanonicalRef.current = JSON.stringify(canonical);
-          setItems(canonical);
-        } catch {}
+          const canonical = await cartInitializationRef.current.promise;
+          if (!cancelled && activeUserIdRef.current === user.id) setItems(canonical);
+        } catch {
+          if (activeUserIdRef.current === user.id) cartInitializationRef.current = null;
+        }
       }
     };
     syncOnLogin();
+    return () => { cancelled = true; };
   }, [user?.id]);
 
-  // ============ SYNC lên BE + REFETCH canonical (debounced) ============
-  useEffect(() => {
-    // Lần đầu mount bỏ qua
-    if (isFirstSync.current) {
-      isFirstSync.current = false;
-      return;
+  const runCartMutation = useCallback((operation) => {
+    const ownerId = activeUserIdRef.current;
+    if (!ownerId) {
+      toast.error('Vui lòng đăng nhập trước khi thêm sản phẩm vào giỏ.');
+      return Promise.resolve(false);
     }
-
-    if (syncingRef.current) return;
-    if (!lastChangedItemRef.current) return; // Only sync if there was a change
-
-    clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = setTimeout(async () => {
-      if (syncingRef.current) return;
-      syncingRef.current = true;
-
+    const isCurrentUser = () => activeUserIdRef.current === ownerId;
+    const perform = async () => {
+      if (!isCurrentUser()) return false;
       try {
-        const one = lastChangedItemRef.current;
-
-        if (one) {
-          // Send the changed item to backend
-          await axiosInstance.post("/cart/add", {
-            ...(one.cartItemId ? { cartItemId: one.cartItemId } : {}),
-            cakeId: one.id,
-            sizeId: one.sizeId,
-            quantity: one.qty,
-            ...(one.fulfillmentMethod ? { fulfillmentMethod: one.fulfillmentMethod } : {}),
-            ...(one.sourceBranchId ? { sourceBranchId: one.sourceBranchId } : {}),
-            ...(one.pickupBranchId ? { pickupBranchId: one.pickupBranchId } : {}),
-            ...(one.allocationNote ? { allocationNote: one.allocationNote } : {}),
-          });
-        }
-
-        // Don't fetch canonical and setItems - this causes infinite loop
-        // The backend will handle the state, we trust our local state
+        if (await operation(isCurrentUser) === false) return false;
+        const canonical = await fetchCanonical();
+        if (isCurrentUser()) setItems(canonical);
+        return isCurrentUser();
       } catch (error) {
-        console.error('Cart sync error:', error);
-        // Optionally show error to user
-        // toast.error('Failed to sync cart');
-      } finally {
-        syncingRef.current = false;
-        lastChangedItemRef.current = null;
+        if (!isCurrentUser()) return false;
+        console.error('Cart request failed:', error?.response?.status ?? 'network');
+        toast.error('Không thể cập nhật giỏ hàng. Vui lòng thử lại.');
+        try {
+          const canonical = await fetchCanonical();
+          if (isCurrentUser()) setItems(canonical);
+        } catch {}
+        return false;
       }
-    }, SYNC_DEBOUNCE_MS);
-
-    return () => clearTimeout(debounceTimerRef.current);
-  }, [items]);
+    };
+    const pending = mutationQueueRef.current.then(perform, perform);
+    mutationQueueRef.current = pending.then(() => undefined, () => undefined);
+    return pending;
+  }, []);
 
   // ============ Public API cho UI ============
   const addToCart = useCallback((product, options = {}) => {
@@ -183,19 +156,15 @@ export function CartProvider({ children }) {
         ),
         { duration: 2200 }
       );
-      return;
+      return Promise.resolve(false);
     }
 
-    setItems((prev) => {
-      const idx = prev.findIndex(
-        (it) =>
-          it.id === product.id &&
-          it.selectedColor === options.selectedColor &&
-          it.selectedSize === options.selectedSize &&
-          it.sizeId === options.sizeId
-      );
-
-      let next;
+    const quantity = options.qty ?? 1;
+    if (!options.sizeId || !Number.isInteger(quantity) || quantity < 1) {
+      toast.error('Vui lòng chọn kích cỡ và số lượng hợp lệ.');
+      return Promise.resolve(false);
+    }
+    return runCartMutation(async (isCurrentUser) => {
       let toastPayload = {
         name: product.name,
         color: options.selectedColor ?? null,
@@ -208,46 +177,24 @@ export function CartProvider({ children }) {
       };
 
       // Extract fulfillment data from options
-      const fulfillmentMethod = options.fulfillment?.method || null;
+      const fulfillmentMethod = options.fulfillment?.method || 'ship';
       const sourceBranchId = options.fulfillment?.sourceBranchId || null;
       const pickupBranchId = options.fulfillment?.pickupBranchId || null;
       const allocationNote = options.fulfillment?.allocationNote || null;
 
-      if (idx !== -1) {
-        next = [...prev];
-        const updated = { 
-          ...next[idx], 
-          qty: next[idx].qty + (options.qty || 1),
-          // Update fulfillment data if provided
-          ...(fulfillmentMethod ? { fulfillmentMethod } : {}),
-          ...(sourceBranchId ? { sourceBranchId } : {}),
-          ...(pickupBranchId ? { pickupBranchId } : {}),
-          ...(allocationNote ? { allocationNote } : {}),
-        };
-        next[idx] = updated;
-        lastChangedItemRef.current = updated;
+      const current = await fetchCanonical();
+      if (!isCurrentUser()) return false;
+      const existing = current.find((it) => it.id === product.id && it.sizeId === options.sizeId &&
+        it.fulfillmentMethod === fulfillmentMethod && it.sourceBranchId === sourceBranchId &&
+        it.pickupBranchId === pickupBranchId);
+      const data = {
+        quantity: (existing?.qty ?? 0) + quantity,
+        fulfillmentMethod, sourceBranchId, pickupBranchId, allocationNote,
+      };
+      if (existing) {
+        await axiosInstance.put('/cart/update', { ...data, cartItemId: existing.cartItemId });
       } else {
-        const fresh = {
-          id: product.id,
-          name: product.name,
-          price: product.price,
-          image:
-            product?.imageUrl ||
-            product?.mainImg?.url ||
-            (Array.isArray(product?.images) ? product.images[0] : "") ||
-            "",
-          selectedColor: options.selectedColor ?? null,
-          selectedSize: options.selectedSize ?? null,
-          sizeId: options.sizeId ?? null,
-          qty: options.qty || 1,
-          // Add fulfillment data
-          fulfillmentMethod,
-          sourceBranchId,
-          pickupBranchId,
-          allocationNote,
-        };
-        next = [...prev, fresh];
-        lastChangedItemRef.current = fresh;
+        await axiosInstance.post('/cart/add', { ...data, cakeId: product.id, sizeId: options.sizeId });
       }
 
       // 🔔 Toast custom – mini card hợp màu trang, nổi bật
@@ -298,33 +245,18 @@ export function CartProvider({ children }) {
         { duration: 2200, position: "top-right" }
       );
 
-      return next;
     });
-  }, []);
+  }, [runCartMutation]);
 
   const removeFromCart = useCallback((id, color, size, cartItemId) => {
-    setItems((prev) => {
-      const updated = prev.filter((it) => it.cartItemId !== cartItemId);
-      // gọi API xoá (không chờ, useEffect sẽ refetch canonical sau khi state đổi)
-      (async () => {
-        try {
-          await axiosInstance.delete("/cart/delete", { data: { cartItemId } });
-        } catch {}
-      })();
-      return updated;
-    });
-  }, []);
+    if (!cartItemId) return Promise.resolve(false);
+    return runCartMutation(() => axiosInstance.delete('/cart/delete', { data: { cartItemId } }));
+  }, [runCartMutation]);
 
   const updateQty = useCallback((cartItemId, qty) => {
-    setItems((prev) => {
-      const updated = prev.map((it) =>
-        it.cartItemId === cartItemId ? { ...it, qty } : it
-      );
-      const changed = updated.find((it) => it.cartItemId === cartItemId) || null;
-      lastChangedItemRef.current = changed;
-      return updated;
-    });
-  }, []);
+    if (!cartItemId || !Number.isInteger(qty) || qty < 1) return Promise.resolve(false);
+    return runCartMutation(() => axiosInstance.put('/cart/update', { cartItemId, quantity: qty }));
+  }, [runCartMutation]);
 
   return (
     <CartContext.Provider value={{ items, addToCart, removeFromCart, updateQty }}>
