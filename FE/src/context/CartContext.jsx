@@ -62,6 +62,56 @@ const fetchCanonical = async () => {
   return clampByLocal(mapCartItems(apiItems));
 };
 
+// Reuse the same brown product notice for cart additions and delivery changes.
+function showCartNotice(toastPayload, message) {
+  return toast.custom(
+        (t) => (
+          <div
+            className={`${
+              t.visible ? "animate-enter" : "animate-leave"
+            } flex items-center gap-3 px-4 py-3 rounded-lg shadow-xl border`}
+            style={{
+              background: "#434237", // nền đậm
+              color: "#fff",
+              borderColor: "#BFAF92", // viền be
+            }}
+            role="status"
+            aria-live="polite"
+          >
+            {toastPayload.img ? (
+              <img
+                src={toastPayload.img}
+                alt=""
+                className="w-10 h-10 rounded object-cover ring-1 ring-white/10"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded bg-black/20 grid place-items-center text-sm">
+                🛍
+              </div>
+            )}
+
+            <div className="min-w-[160px]">
+              <div className="font-semibold leading-tight">{toastPayload.name}</div>
+              <div className="text-[12px] opacity-80 leading-tight">
+                {message}
+                {toastPayload.size ? ` • Size: ${toastPayload.size}` : ""}
+                {toastPayload.color ? ` • ${toastPayload.color}` : ""}
+              </div>
+            </div>
+
+            <button
+              onClick={() => toast.dismiss(t.id)}
+              className="ml-2 text-xs underline opacity-90 hover:opacity-100"
+              title="Dismiss notification"
+            >
+              Dismiss
+            </button>
+          </div>
+        ),
+        { duration: 2200, position: "top-right" }
+      );
+}
+
 export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
   const { user } = useAuth();
@@ -108,7 +158,7 @@ export function CartProvider({ children }) {
   const runCartMutation = useCallback((operation) => {
     const ownerId = activeUserIdRef.current;
     if (!ownerId) {
-      toast.error('Vui lòng đăng nhập trước khi thêm sản phẩm vào giỏ.');
+      toast.error('Please sign in before updating your cart.');
       return Promise.resolve(false);
     }
     const isCurrentUser = () => activeUserIdRef.current === ownerId;
@@ -122,7 +172,7 @@ export function CartProvider({ children }) {
       } catch (error) {
         if (!isCurrentUser()) return false;
         console.error('Cart request failed:', error?.response?.status ?? 'network');
-        toast.error('Không thể cập nhật giỏ hàng. Vui lòng thử lại.');
+        toast.error('Could not update your cart. Please try again.');
         try {
           const canonical = await fetchCanonical();
           if (isCurrentUser()) setItems(canonical);
@@ -145,12 +195,12 @@ export function CartProvider({ children }) {
               t.visible ? "animate-enter" : "animate-leave"
             } flex items-center gap-3 bg-[#B91C1C] text-white px-4 py-3 rounded-lg shadow-lg`}
           >
-            <div className="font-medium">Thiếu mã sản phẩm, không thể thêm vào giỏ.</div>
+            <div className="font-medium">Missing product ID. Could not add to cart.</div>
             <button
               onClick={() => toast.dismiss(t.id)}
               className="ml-2 text-xs underline"
             >
-              Đóng
+              Dismiss
             </button>
           </div>
         ),
@@ -161,7 +211,7 @@ export function CartProvider({ children }) {
 
     const quantity = options.qty ?? 1;
     if (!options.sizeId || !Number.isInteger(quantity) || quantity < 1) {
-      toast.error('Vui lòng chọn kích cỡ và số lượng hợp lệ.');
+      toast.error('Please choose a valid size and quantity.');
       return Promise.resolve(false);
     }
     return runCartMutation(async (isCurrentUser) => {
@@ -197,55 +247,22 @@ export function CartProvider({ children }) {
         await axiosInstance.post('/cart/add', { ...data, cakeId: product.id, sizeId: options.sizeId });
       }
 
-      // 🔔 Toast custom – mini card hợp màu trang, nổi bật
-      toast.custom(
-        (t) => (
-          <div
-            className={`${
-              t.visible ? "animate-enter" : "animate-leave"
-            } flex items-center gap-3 px-4 py-3 rounded-lg shadow-xl border`}
-            style={{
-              background: "#434237", // nền đậm
-              color: "#fff",
-              borderColor: "#BFAF92", // viền be
-            }}
-            role="status"
-            aria-live="polite"
-          >
-            {toastPayload.img ? (
-              <img
-                src={toastPayload.img}
-                alt=""
-                className="w-10 h-10 rounded object-cover ring-1 ring-white/10"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded bg-black/20 grid place-items-center text-sm">
-                🛍
-              </div>
-            )}
-
-            <div className="min-w-[160px]">
-              <div className="font-semibold leading-tight">{toastPayload.name}</div>
-              <div className="text-[12px] opacity-80 leading-tight">
-                Đã thêm vào giỏ
-                {toastPayload.size ? ` • Size: ${toastPayload.size}` : ""}
-                {toastPayload.color ? ` • ${toastPayload.color}` : ""}
-              </div>
-            </div>
-
-            <button
-              onClick={() => toast.dismiss(t.id)}
-              className="ml-2 text-xs underline opacity-90 hover:opacity-100"
-              title="Đóng thông báo"
-            >
-              Đóng
-            </button>
-          </div>
-        ),
-        { duration: 2200, position: "top-right" }
-      );
+      showCartNotice(toastPayload, "Added to cart");
 
     });
+  }, [runCartMutation]);
+
+  const updateDelivery = useCallback(async (item, delivery) => {
+    const updated = await runCartMutation(() => axiosInstance.put('/cart/update', {
+      cartItemId: item.cartItemId, quantity: item.qty,
+      fulfillmentMethod: delivery.method,
+      sourceBranchId: delivery.method === 'ship' ? delivery.sourceBranchId || null : null,
+      pickupBranchId: delivery.method === 'pickup' ? delivery.pickupBranchId : null,
+      allocationNote: delivery.allocationNote || null,
+      needsTransfer: false, estimatedDate: null,
+    }));
+    if (updated) showCartNotice({ name: item.name, img: item.image, size: item.selectedSize || item.label }, "Delivery updated");
+    return updated;
   }, [runCartMutation]);
 
   const removeFromCart = useCallback((id, color, size, cartItemId) => {
@@ -259,7 +276,7 @@ export function CartProvider({ children }) {
   }, [runCartMutation]);
 
   return (
-    <CartContext.Provider value={{ items, addToCart, removeFromCart, updateQty }}>
+    <CartContext.Provider value={{ items, addToCart, removeFromCart, updateQty, updateDelivery }}>
       {children}
     </CartContext.Provider>
   );

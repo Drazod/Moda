@@ -6,7 +6,6 @@ import axiosInstance from "../configs/axiosInstance";
 import { useCart } from "../context/CartContext";
 import FulfillmentOptions from "../components/FulfillmentOptions";
 import ShareProductButton from "../components/product/ShareProductButton";
-import toast from "react-hot-toast";
 
 const ProductDetail = () => {
   // ============================================================================
@@ -577,23 +576,6 @@ const ProductDetail = () => {
                     });
                     if (!added) return;
 
-                    // Show success message based on fulfillment method
-                    if (fulfillmentChoice.method === 'ship') {
-                      const sources = fulfillmentChoice.allocation.items.map(i => i.location).join(', ');
-                      toast.success(`Added to cart! Ships from: ${sources}`);
-                    } else if (fulfillmentChoice.method === 'pickup') {
-                      const option = fulfillmentChoice.option;
-                      if (option.id === 'split') {
-                        toast.success(`Added! Pickup ${option.pickupQty} + Ship ${option.shipQty}`);
-                      } else if (option.id === 'transfer') {
-                        toast.success(`Added! Will be ready for pickup on ${new Date(option.eta).toLocaleDateString()}`);
-                      } else if (option.id === 'pickup' || option.id === 'reduce') {
-                        toast.success(`Added ${option.pickupQty} items for pickup today`);
-                      } else if (option.id === 'ship-all') {
-                        toast.success('Added to cart! Will ship to home');
-                      }
-                    }
-
                     // Reset fulfillment UI
                     setShowFulfillment(false);
                     setFulfillmentData(null);
@@ -628,7 +610,6 @@ const ProductDetail = () => {
                     fulfillment: { method: 'ship' }
                   });
                   if (!added) return;
-                  toast.success('Added to cart! Default: Ship to Home');
                 }}
               >
                 Quick Add (Ship to Home)

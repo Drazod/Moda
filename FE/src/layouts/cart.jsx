@@ -581,6 +581,8 @@ export default function CartModal({ open, onClose }) {
 // FULFILLMENT EDITOR COMPONENT
 // ============================================================================
 function FulfillmentEditor({ cartItemId, items, onClose }) {
+  const { updateDelivery } = useCart();
+  const [saving, setSaving] = useState(false);
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -604,7 +606,7 @@ function FulfillmentEditor({ cartItemId, items, onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[110]">
-      <div className="bg-white rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto relative">
+      <div className="bg-[#E6DAC4] rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto relative">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-2xl text-gray-500 hover:text-gray-800"
@@ -613,17 +615,19 @@ function FulfillmentEditor({ cartItemId, items, onClose }) {
         </button>
         
         <h3 className="text-xl font-bold mb-4">
-          Update Fulfillment: {item.name}
+          Delivery options: {item.name}
         </h3>
 
         {loading ? (
           <div className="text-center py-8">Loading...</div>
         ) : product ? (
-          <FulfillmentOptions
+          <div className={saving ? "pointer-events-none opacity-60" : ""} aria-busy={saving}><FulfillmentOptions
             product={product}
             selectedSize={item.selectedSize || item.label}
             requestedQty={item.qty}
-            onSelect={(fulfillmentChoice) => {
+            onSelect={async (fulfillmentChoice) => {
+              if (saving) return;
+              setSaving(true);
               const fulfillmentPayload = { method: fulfillmentChoice.method };
               
               if (fulfillmentChoice.method === 'ship') {
@@ -639,21 +643,12 @@ function FulfillmentEditor({ cartItemId, items, onClose }) {
                 fulfillmentPayload.allocationNote = fulfillmentChoice.option?.label || 'Pickup at store';
               }
 
-              axiosInstance.post('/cart/add', {
-                cartItemId: item.cartItemId,
-                cakeId: item.id,
-                sizeId: item.sizeId,
-                quantity: item.qty,
-                ...fulfillmentPayload
-              }).then(() => {
-                toast.success('Fulfillment method updated!');
-                onClose();
-                window.location.reload();
-              }).catch(() => {
-                toast.error('Failed to update fulfillment method');
-              });
+              try {
+                const updated = await updateDelivery(item, fulfillmentPayload);
+                if (updated) onClose();
+              } finally { setSaving(false); }
             }}
-          />
+          /></div>
         ) : (
           <div className="text-center text-red-500 py-8">Failed to load product</div>
         )}

@@ -4,7 +4,7 @@ import { IoStorefront, IoHome, IoInformationCircle } from 'react-icons/io5';
 /**
  * FulfillmentOptions Component
  * Handles inventory allocation and fulfillment method selection
- * 
+ *
  * @param {Object} product - Product details with sizes and branch inventory
  * @param {string} selectedSize - Currently selected size label
  * @param {number} requestedQty - Quantity user wants to purchase
@@ -43,7 +43,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     } else if (fulfillmentMethod === 'pickup' && selectedStore) {
       const currentStore = stores.find(b => b.branchId === selectedStore.branchId && b.quantity > 0);
       if (currentStore) {
-        allocateForPickup(currentStore, onlineWarehouse);
+        allocateForPickup(currentStore);
       } else {
         setSelectedStore(null);
         setPickupOptions(null);
@@ -54,7 +54,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
   const allocateForShipping = (warehouse, stores) => {
     const warehouseQty = warehouse?.quantity || 0;
     let remaining = requestedQty - warehouseQty;
-    
+
     const result = {
       method: 'ship',
       items: [],
@@ -82,7 +82,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
 
       for (const store of availableStores) {
         if (remaining <= 0) break;
-        
+
         const fromStore = Math.min(store.quantity, remaining);
         result.items.push({
           source: 'store',
@@ -102,81 +102,16 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     setAllocation(result);
   };
 
-  const allocateForPickup = (store, warehouse) => {
-    const storeQty = store.quantity || 0;
-    const warehouseQty = warehouse?.quantity || 0;
-    const shortage = requestedQty - storeQty;
-
-    const options = {
-      method: 'pickup',
-      store: {
-        branchId: store.branchId,
-        name: store.branchName,
-        code: store.branchCode,
-        address: store.address,
-        phone: store.phone
-      },
-      available: storeQty,
-      shortage: shortage > 0 ? shortage : 0,
-      choices: []
-    };
-
-    // Build pickup options based on availability
-    if (shortage > 0 && warehouseQty > 0) {
-      options.choices.push({
-        id: 'split',
-        label: `Pick up ${storeQty} today + ship ${Math.min(shortage, warehouseQty)} to home`,
-        description: 'Split fulfillment: Partial pickup, remainder ships',
-        pickupQty: storeQty,
-        shipQty: Math.min(shortage, warehouseQty),
-        available: storeQty + warehouseQty >= requestedQty
-      });
-    }
-
-    if (shortage > 0 && warehouseQty >= shortage) {
-      const eta = new Date();
-      eta.setDate(eta.getDate() + 3);
-      options.choices.push({
-        id: 'transfer',
-        label: `Pick up all ${requestedQty} later`,
-        description: `Transfer from warehouse. ETA: ${eta.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`,
-        pickupQty: requestedQty,
-        shipQty: 0,
-        needsTransfer: true,
-        eta: eta.toISOString(),
-        available: true
-      });
-    }
-
-    if (storeQty > 0) {
-      const pickupQty = Math.min(storeQty, requestedQty);
-      const hasEnough = storeQty >= requestedQty;
-      options.choices.push({
-        id: hasEnough ? 'pickup' : 'reduce',
-        label: hasEnough
-          ? `Pick up ${pickupQty} today`
-          : `Pick up ${pickupQty} today (reduce quantity)`,
-        description: hasEnough
-          ? 'Immediate pickup at the selected store'
-          : 'Immediate pickup with reduced quantity',
-        pickupQty,
-        shipQty: 0,
-        available: true
-      });
-    }
-
-    if (warehouseQty >= requestedQty) {
-      options.choices.push({
-        id: 'ship-all',
-        label: 'Ship all to home instead',
-        description: 'Order will be shipped from warehouse',
-        pickupQty: 0,
-        shipQty: requestedQty,
-        available: true
-      });
-    }
-
-    setPickupOptions(options);
+  const allocateForPickup = (store) => {
+    const available = store.quantity || 0;
+    setPickupOptions({
+      store: { branchId: store.branchId, name: store.branchName, code: store.branchCode,
+        address: store.address, phone: store.phone },
+      available,
+      shortage: Math.max(0, requestedQty - available),
+      choices: [{ id: 'pickup', label: 'Pick up', description: 'Pickup at the selected store',
+        pickupQty: requestedQty, shipQty: 0, available: available >= requestedQty }],
+    });
   };
 
   // ============================================================================
@@ -185,7 +120,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
   const getStoresWithInventory = () => {
     const sizeData = product.sizes?.find(s => s.label === selectedSize);
     if (!sizeData) return [];
-    
+
     return (sizeData.branches || [])
       .filter(b => b.branchCode !== 'ONLINE-WH' && b.isActive && b.quantity > 0)
       .sort((a, b) => b.quantity - a.quantity);
@@ -207,26 +142,8 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
   };
 
   const handlePickupOptionSelect = (option) => {
-    if (option.id === 'ship-all') {
-      const sizeData = product.sizes?.find(s => s.label === selectedSize);
-      const warehouse = sizeData?.branches?.find(b => b.branchCode === 'ONLINE-WH');
-      if (!warehouse || warehouse.quantity < requestedQty) return;
-      onSelect?.({
-        method: 'ship',
-        allocation: {
-          items: [{ branchId: warehouse.branchId, branchCode: warehouse.branchCode, location: warehouse.branchName, quantity: requestedQty }],
-          complete: true,
-        },
-        totalQty: requestedQty,
-      });
-      return;
-    }
-    onSelect?.({
-      method: 'pickup',
-      store: pickupOptions.store,
-      option: option,
-      totalQty: option.id === 'reduce' ? option.pickupQty : requestedQty
-    });
+    if (!option.available || !pickupOptions || pickupOptions.available < requestedQty) return;
+    onSelect?.({ method: 'pickup', store: pickupOptions.store, option, totalQty: requestedQty });
   };
 
   const handleShipConfirm = () => {
@@ -250,7 +167,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     <div className="bg-[#434237] text-[#F5F5F5] border border-gray-200 rounded-lg p-6 mt-6 ">
       <h3 className="text-lg font-semibold mb-4 flex items-center">
         <IoInformationCircle className="mr-2 text-[#]" />
-        Fulfillment Options
+        Delivery Options
       </h3>
 
       {/* Method Selection */}
@@ -286,7 +203,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
       {fulfillmentMethod === 'ship' && allocation && (
         <div className="bg-[#BFAF92] p-4 rounded-lg">
           <h4 className="font-semibold text-black mb-3">Shipping Details</h4>
-          
+
           {allocation.items.map((item, idx) => (
             <div key={idx} className="mb-2 flex justify-between items-center text-sm">
               <div>
@@ -373,11 +290,11 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
           <div className="mb-4 p-2 bg-[#434343] rounded text-sm">
             Available now: <strong>{pickupOptions.available}</strong> items at this store.
             {pickupOptions.shortage > 0 && (
-              <span className="text-orange-600"> Need {pickupOptions.shortage} more.</span>
+              <span className="text-orange-600"> Not enough for your quantity. Reduce quantity or choose another store.</span>
             )}
           </div>
 
-          <h5 className="font-semibold mb-2">Choose an option:</h5>
+
           <div className="space-y-2">
             {pickupOptions.choices.map((choice) => (
               <button
@@ -386,12 +303,12 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
                 disabled={!choice.available}
                 className={`w-full text-left p-3 border rounded-lg transition ${
                   choice.available
-                    ? 'border-gray-300 hover:border-blue-500 hover:bg-blue-50'
+                    ? 'border-[#434237] bg-[#434237] text-white hover:bg-[#353535]'
                     : 'border-gray-200 bg-gray-100 cursor-not-allowed opacity-50'
                 }`}
               >
                 <div className="font-medium">{choice.label}</div>
-                <div className="text-sm text-gray-600">{choice.description}</div>
+                <div className="text-sm opacity-80">{choice.description}</div>
               </button>
             ))}
           </div>
