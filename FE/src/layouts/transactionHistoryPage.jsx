@@ -1,9 +1,12 @@
+import { Link } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import Sidebar from "../components/user/sidebar";
 import axiosInstance from '../configs/axiosInstance';
 import { FiExternalLink, FiRefreshCw, FiChevronDown, FiChevronRight, FiMessageSquare } from "react-icons/fi";
 import RefundModal from "../components/user/refundModal";
 import CommentModal from "../components/user/commentModal";
+
+const ITEM_GRID = "grid grid-cols-[50px_100px_minmax(180px,1fr)_80px_80px_140px_130px] min-w-[860px]";
 
 export default function TransactionHistoryPage() {
   const [transactions, setTransactions] = useState([]);
@@ -245,15 +248,15 @@ export default function TransactionHistoryPage() {
 
                   {/* Expanded Items */}
                   {isExpanded && (
-                    <div className="bg-[#f9f7f1] px-6 py-2">
-                      <div className="text-xs font-semibold text-[#434237] mb-2 flex">
-                        <div className="w-[50px]"></div>
-                        <div className="w-[100px]">Item</div>
-                        <div className="flex-1">Details</div>
-                        <div className="w-[80px]">Qty</div>
-                        <div className="w-[80px]">Refunded</div>
-                        <div className="w-[120px]">Unit Price</div>
-                        <div className="w-[100px]">Actions</div>
+                    <div className="bg-[#f9f7f1] px-6 py-2 overflow-x-auto">
+                      <div className={`${ITEM_GRID} text-[13.8px] font-bold text-[#434237] mb-2`}>
+                        <div className=""></div>
+                        <div className="">Item</div>
+                        <div className="min-w-0">Details</div>
+                        <div className="text-center">Qty</div>
+                        <div className="text-center">Refunded</div>
+                        <div className="text-right pr-4">Unit Price</div>
+                        <div className="text-center">Actions</div>
                       </div>
                       {order.items.map((item, itemIdx) => {
                         const quantity = item.originalQuantity || item.quantity || 0;
@@ -261,29 +264,30 @@ export default function TransactionHistoryPage() {
                         const canRefund = item.canRefund || (availableForRefund > 0 && item.state === 'COMPLETE');
                         
                         return (
-                          <div key={item.id || itemIdx} className="flex items-center py-2 text-sm">
-                            <div className="w-[50px]"></div>
-                            <div className="w-[100px] text-[#434237]">#{itemIdx + 1}</div>
-                            <div className="flex-1 text-[#434237]">
+                          <div key={item.id || itemIdx} className={`${ITEM_GRID} items-center py-2 text-sm`}>
+                            <div className=""></div>
+                            <div className="text-[#434237]">#{itemIdx + 1}</div>
+                            <div className="min-w-0 pr-4 text-[#434237]">
                               <div className="font-medium">{item.clothesName || item.itemName || item.clothes?.name}</div>
                               {item.size && <div className="text-xs text-gray-600">Size: {item.size}</div>}
                               {item.color && <div className="text-xs text-gray-600">Color: {item.color}</div>}
                             </div>
-                            <div className="w-[80px] text-[#434237]">
+                            <div className="text-center text-[#434237]">
                               {quantity}
                             </div>
-                            <div className="w-[80px] text-[#434237]">
+                            <div className="text-center text-[#434237]">
                               {item.refundedQuantity || 0}
                             </div>
-                            <div className="w-[120px] font-bold text-[#434237]">
+                            <div className="text-right pr-4 whitespace-nowrap font-bold text-[#434237]">
                               {item.unitPrice || (item.price ? `${item.price.toLocaleString('vi-VN')} VND` : 'N/A')}
                             </div>
-                            <div className="w-[130px] flex gap-2">
+                            <div className="flex justify-center gap-3">
                               <button 
                                 onClick={() => handleRefundRequest(item)}
                                 disabled={!canRefund}
-                                className={`${canRefund ? 'hover:text-[#434237] text-blue-600' : 'text-gray-400 cursor-not-allowed'}`}
-                                title={canRefund ? `Refund up to ${availableForRefund} items` : 'Cannot refund this item'}
+                                className={`${canRefund ? 'text-green-700 hover:text-green-900' : 'text-green-700/40 cursor-not-allowed'}`}
+                                aria-label="Request refund"
+                                title={canRefund ? `Refund up to ${availableForRefund} items` : 'Refund available after completion'}
                               >
                                 <FiRefreshCw size={16} />
                               </button>
@@ -291,14 +295,14 @@ export default function TransactionHistoryPage() {
                                 <button 
                                   onClick={() => handleCommentRequest(item)}
                                   className="hover:text-[#434237] text-green-600"
-                                  title="Leave a review"
+                                  aria-label="Leave a review" title="Leave a review"
                                 >
                                   <FiMessageSquare size={16} />
                                 </button>
                               )}
-                              <button className="hover:text-[#434237] text-gray-600" title="View Details">
+                              {item.clothesId && <Link to={`/product?id=${item.clothesId}`} className="hover:text-[#434237] text-gray-600" title="View product" aria-label="View product">
                                 <FiExternalLink size={16} />
-                              </button>
+                              </Link>}
                             </div>
                           </div>
                         );
