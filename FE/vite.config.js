@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { release } from 'node:os';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -22,6 +23,11 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      // Windows-mounted files under WSL can miss filesystem change events.
+      watch: {
+        usePolling: /microsoft/i.test(release()) && process.cwd().startsWith('/mnt/'),
+        interval: 500,
+      },
       proxy: {
         ...Object.fromEntries(apiPaths.map((path) => [
           `^${path}(?:/|\\?|$)`,
