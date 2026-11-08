@@ -7,6 +7,13 @@ import { useCart } from "../context/CartContext";
 import FulfillmentOptions from "../components/FulfillmentOptions";
 import ShareProductButton from "../components/product/ShareProductButton";
 
+const SIZE_GUIDES = [
+  { title: "Men", rows: [["S", "160–168", "50–58", "86–90"], ["M", "166–174", "58–66", "90–96"], ["L", "172–180", "66–75", "96–102"], ["XL", "178–186", "75–85", "102–110"], ["2XL", "182–190", "85–95", "110–118"]] },
+  { title: "Women", rows: [["S", "150–157", "40–47", "78–82"], ["M", "155–162", "47–54", "82–88"], ["L", "160–167", "54–62", "88–94"], ["XL", "165–172", "62–70", "94–102"], ["2XL", "168–176", "70–80", "102–110"]] },
+];
+const SIZE_ORDER = ["S", "M", "L", "XL", "2XL"];
+const sizeRank = value => SIZE_ORDER.includes(value) ? SIZE_ORDER.indexOf(value) : SIZE_ORDER.length;
+
 const ProductDetail = () => {
   // ============================================================================
   // HOOKS & STATE
@@ -28,6 +35,7 @@ const ProductDetail = () => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
   // UI State
+  const sizeChartRef = useRef(null);
   const [activeTab, setActiveTab] = useState("description");
   const [showFulfillment, setShowFulfillment] = useState(false);
   const [fulfillmentData, setFulfillmentData] = useState(null);
@@ -62,6 +70,7 @@ const ProductDetail = () => {
       sizes = product.sizes.map((s) => s.label);
     }
   }
+  sizes = [...sizes].sort((a, b) => sizeRank(a) - sizeRank(b));
   const colors = product?.colors || [];
 
   const maxAllowed = getMaxQtyAllowed();
@@ -110,7 +119,10 @@ const ProductDetail = () => {
         // Set defaults
         if (res.data.colors?.length) setSelectedColor(res.data.colors[0]);
         if (res.data.sizes?.length) {
-          const first = res.data.sizes[0];
+          const first = [...res.data.sizes].sort((a, b) =>
+            sizeRank(typeof a === "object" ? a.label : a) -
+            sizeRank(typeof b === "object" ? b.label : b)
+          )[0];
           setSelectedSize(typeof first === "object" ? first.label : first);
         }
         setError(null);
@@ -345,14 +357,14 @@ const ProductDetail = () => {
       <Header />
 
       <div className="pt-40 text-gray-800 font-sans">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 px-12 mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5 px-4 sm:px-12 mx-auto">
           {/* LEFT – Images */}
-          <div className="lg:col-span-2">
+          <div className="min-w-0">
             <div className="relative w-full flex items-center justify-center">
               <img
                 src={imageUrls[currentImageIndex]}
                 alt="Product Main"
-                className="w-[80%] h-auto object-contain"
+                className="w-[80%] h-auto max-h-[72vh] object-contain"
               />
 
               {/* Chevron buttons */}
@@ -395,7 +407,7 @@ const ProductDetail = () => {
           </div>
 
           {/* RIGHT – Details */}
-          <div className="font-Jsans text-[#353535]">
+          <div className="font-Jsans text-[#353535] text-[18.4px] [&_.text-sm]:text-[16.1px] [&_.text-xs]:text-[13.8px] [&_.text-lg]:text-[20.7px] [&_.text-xl]:text-[23px]">
             <nav className="text-gray-500 text-sm mb-4">
               <a href="/" className="hover:underline">Home</a> /{" "}
               <a href="/store" className="hover:underline">Store</a> /{" "}
@@ -403,7 +415,7 @@ const ProductDetail = () => {
             </nav>
 
             <h1 className="text-4xl text-black font-bold">{product.name}</h1>
-            <p className="text-4xl text-black mt-4">{formatVND(product.price)}</p>
+            <p className="text-[41.4px] leading-tight text-black mt-4">{formatVND(product.price)}</p>
 
             {/* Tabs */}
             <div className="flex mt-4 border-b border-gray-300">
@@ -434,7 +446,7 @@ const ProductDetail = () => {
             )}
             {activeTab === "materials" && (
               <p className="mt-4">
-                {product.material || "High-quality materials, ethically sourced."}
+                {product.material || "Material details are being verified."}
               </p>
             )}
 
@@ -463,7 +475,13 @@ const ProductDetail = () => {
             {/* Sizes */}
             {sizes.length > 0 && (
               <div className="mt-4">
-                <p className="text-black font-semibold">Product size</p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-black font-semibold">Product size</p>
+                  <button type="button" onClick={() => sizeChartRef.current?.showModal()}
+                    className="text-sm text-[#434237] underline underline-offset-4 hover:text-black focus-visible:outline focus-visible:outline-2 rounded px-2 py-1">
+                    Size guide
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-4 mt-2">
                   {sizes.map((size) => (
                     <button
@@ -509,7 +527,7 @@ const ProductDetail = () => {
                   disabled={qty >= Math.max(1, maxAllowed)}
                   title={
                     qty >= Math.max(1, maxAllowed)
-                      ? `Chỉ còn ${maxAllowed} sản phẩm cho size này`
+                      ? `Only ${maxAllowed} available in this size`
                       : undefined
                   }
                 >
@@ -518,7 +536,7 @@ const ProductDetail = () => {
               </div>
               {Number.isFinite(maxAllowed) && (
                 <div className="mt-1 text-sm text-gray-600">
-                  Còn lại {maxAllowed} sản phẩm cho size này
+                  {maxAllowed} available in this size
                 </div>
               )}
             </div>
@@ -527,12 +545,11 @@ const ProductDetail = () => {
             {!isOutOfStock && !showFulfillment && (
               <div className="mt-6 flex gap-2">
                 <button
-                  className="flex-1 py-3 px-6 rounded-lg transition text-white bg-[#434237] hover:bg-[#353535]"
+                  className="w-full min-h-14 py-3 px-5 rounded-lg border border-[#434237] font-medium transition text-white bg-[#434237] shadow-md hover:bg-[#353535] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                   onClick={() => setShowFulfillment(true)}
                 >
-                  Choose Fulfillment Option
+                  Choose Delivery Option
                 </button>
-                {product && <ShareProductButton product={product} />}
               </div>
             )}
 
@@ -596,7 +613,7 @@ const ProductDetail = () => {
             {/* Quick Add to cart (if user doesn't want fulfillment options) */}
             {!isOutOfStock && !showFulfillment && (
               <button
-                className="mt-3 py-3 px-6 w-full rounded-lg transition text-gray-700 border border-gray-300 hover:bg-gray-50"
+                className="mt-3 min-h-14 py-3 px-5 w-full rounded-lg border border-[#434237] font-medium transition text-[#434237] bg-transparent hover:bg-[#efe5d6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                 onClick={async () => {
                   const sizeId = getSelectedSizeId();
                   const safeQty = Math.max(1, Math.min(qty, maxAllowed));
@@ -614,6 +631,12 @@ const ProductDetail = () => {
               >
                 Quick Add (Ship to Home)
               </button>
+            )}
+
+            {!isOutOfStock && !showFulfillment && (
+              <div className="mt-4 flex items-center gap-2 text-sm text-[#434237]">
+                <ShareProductButton product={product} /><span>Share with friends</span>
+              </div>
             )}
 
             {/* Out of stock button */}
@@ -656,19 +679,6 @@ const ProductDetail = () => {
               ))}
             </div>
           </div>
-        )}
-
-        {/* More about this product (no gallery images) */}
-        {!showFulfillment && (
-          <section className="mt-20 px-8">
-            <div className="text-center mx-auto">
-              <h2 className="text-2xl mb-4 font-Jsans text-[#353535]">More about this product</h2>
-              <p className="font-Jsans font-light text-base text-[#434237] leading-loose">
-                {product.information ||
-                  "Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim."}
-              </p>
-            </div>
-          </section>
         )}
 
         {/* Reviews (before suggestions) */}
@@ -756,10 +766,10 @@ const ProductDetail = () => {
         {!showFulfillment && (!relatedLoading && relatedProducts.length === 0) ? null : (
           <section className="mt-20 px-8 relative">
             <div className="flex items-end justify-between mb-6">
-              <h2 className="text-2xl font-Jsans text-[#353535]">Gợi ý sản phẩm khác</h2>
+              <h2 className="text-2xl font-Jsans text-[#353535]">You may also like</h2>
               {!relatedLoading && relatedProducts.length > 0 && (
                 <a href="/store" className="text-sm text-gray-600 hover:underline">
-                  Xem thêm
+                  View more
                 </a>
               )}
             </div>
@@ -822,7 +832,7 @@ const ProductDetail = () => {
                       "";
                     const sizesText =
                       Array.isArray(p?.sizes) && p.sizes.length > 0
-                        ? (typeof p.sizes[0] === "object" ? p.sizes.map((s) => s.label) : p.sizes).join(", ")
+                        ? [...(typeof p.sizes[0] === "object" ? p.sizes.map((s) => s.label) : p.sizes)].sort((a, b) => sizeRank(a) - sizeRank(b)).join(", ")
                         : "Free size";
                     const colors = Array.isArray(p?.colors) ? p.colors.slice(0, 6) : [];
                     const stats = statsMap[p.id] || { avg: 0, total: 0 };
@@ -874,8 +884,8 @@ const ProductDetail = () => {
                               type="button"
                               onClick={(e) => e.preventDefault()}
                               className="ml-2 text-gray-500 hover:text-[#353535]"
-                              aria-label="Yêu thích"
-                              title="Thêm vào yêu thích"
+                              aria-label="Favorite"
+                              title="Add to favorites"
                             >
                               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
                                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 1 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/>
@@ -906,6 +916,39 @@ const ProductDetail = () => {
         )}
       </div>
 
+      <dialog ref={sizeChartRef} aria-labelledby="size-chart-title"
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.preventDefault(); event.currentTarget.close(); }
+        }}
+        onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+        className="m-auto w-[60vw] h-[60vh] max-w-none max-h-none p-0 rounded-2xl bg-[#f7f3ec] text-[#434237] shadow-2xl backdrop:bg-black/50 max-sm:w-[94vw] max-sm:h-[76vh]">
+        <div className="h-full flex flex-col p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-4 mb-2">
+            <h2 id="size-chart-title" className="font-Jsans text-xl">Size guide</h2>
+            <button type="button" autoFocus onClick={() => sizeChartRef.current?.close()}
+              aria-label="Close size guide" className="rounded-full w-10 h-10 border border-[#434237]/30 hover:bg-[#efe5d6] text-xl shrink-0">×</button>
+          </div>
+          <div className="font-Jsans flex-1 min-h-0 flex flex-col gap-3 overflow-auto">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1 min-h-0 max-md:shrink-0">
+              {SIZE_GUIDES.map(guide => (
+                <section key={guide.title} className="flex flex-col min-h-0 max-md:min-h-[260px]">
+                  <h3 className="text-lg font-semibold mb-2">{guide.title}</h3>
+                  <table className="w-full h-full table-fixed text-center text-sm lg:text-base border-collapse">
+                    <caption className="sr-only">{guide.title} reference body measurements</caption>
+                    <thead className="bg-[#434237] text-white"><tr>
+                      {["Size", "Height", "Weight", "Chest"].map((label, i) => <th key={label} scope="col" className="px-1 py-2 font-medium">{label}{i > 0 && <span className="block text-xs opacity-80">{i === 2 ? "kg" : "cm"}</span>}</th>)}
+                    </tr></thead>
+                    <tbody>{guide.rows.map((row, index) => <tr key={row[0]} className={index % 2 === 0 ? "bg-[#efe5d6]" : "bg-[#f7f3ec]"}>
+                      {row.map((value, i) => i === 0 ? <th key={i} scope="row" className="px-1 py-2 font-semibold">{value}</th> : <td key={i} className="px-1 py-2">{value}</td>)}
+                    </tr>)}</tbody>
+                  </table>
+                </section>
+              ))}
+            </div>
+            <p className="text-xs text-[#434237]/75 shrink-0">Reference measurements for the demo. Measure chest around the fullest part; confirm actual product measurements for fit.</p>
+          </div>
+        </div>
+      </dialog>
       <Footer />
     </div>
   );

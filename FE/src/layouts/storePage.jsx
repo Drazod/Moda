@@ -246,8 +246,7 @@ const FashionTemplate = () => {
           <blockquote className=" font-Jsans font-medium text-[#434237] text-2xl leading-[50px]">
             <p className="text-[128px] font-jokey">“</p>
             <p>
-              Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem.
-              Nulla consequat massa quis enim.
+              Find your everyday favorites. Explore simple pieces and make them your own.
             </p>
           </blockquote>
           <div className="flex justify-center mt-auto ">
@@ -565,7 +564,7 @@ const FashionTemplate = () => {
             </button>
           </div>
           <p className="text-[#434237] text-sm font-light leading-relaxed">
-            Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim. Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim. Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim. Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim. Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim.
+            Explore our clothing collection, check the size guide, and choose the delivery option that works for you.
           </p>
         </div>
       </section>
