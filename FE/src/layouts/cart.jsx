@@ -7,7 +7,7 @@ import { NavLink } from "react-router-dom";
 import momo from "../assets/cart/momo.png";
 import vnpay from "../assets/cart/vnpay.svg";
 import FulfillmentOptions from "../components/FulfillmentOptions";
-import { IoStorefront, IoHome } from 'react-icons/io5';
+import { IoStorefront, IoHome, IoTrash } from 'react-icons/io5';
 import toast from 'react-hot-toast';
 
 const bg = "#E6DAC4";
@@ -267,36 +267,36 @@ export default function CartModal({ open, onClose }) {
         </div>
 
         {/* body */}
-        <div className="grid grid-cols-1 gap-10 px-6 pb-6 pt-4 lg:grid-cols-[1fr_1fr]">
+        <div className="grid grid-cols-1 gap-6 px-6 pb-6 pt-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           {/* LEFT – items list */}
-          <div className="space-y-4 font-medium text-base overflow-y-auto" style={{ maxHeight: "400px" }}>
-            {items.map((it, i) => {
+          <div className="space-y-4 min-w-0 pr-4 [scrollbar-gutter:stable] font-medium text-base overflow-y-auto" style={{ maxHeight: "400px" }}>
+            {items.map((it) => {
               const key = (it.cartItemId ?? it.id) + "-" + (it.sizeId ?? "");
               const imgSrc = it.image || it.imageUrl || it?.Clothes?.mainImg?.url || "/placeholder.png";
               const sizeLabel = it.selectedSize || it.label || it?.Size?.label || "";
 
               return (
-                <div key={key} className="pb-2">
-                  <div className="grid grid-cols-[80px_1fr_auto] items-center gap-2">
-                    <img src={imgSrc} alt={it.name || "Product"} className="h-20 w-20 rounded object-cover" />
-                    <div>
-                      <p className=" leading-snug ">{it.name}</p>
-                      {sizeLabel && <div className="text-xs text-gray-500">Size: {sizeLabel}</div>}
+                <div key={key} data-cart-item-id={it.cartItemId} className="pb-4 border-b border-[#434237]/30 last:border-b-0">
+                  <div className="grid grid-cols-[80px_minmax(0,1fr)_auto] items-center gap-2">
+                    <img src={imgSrc} alt={it.name || "Product"} className="h-20 w-20 rounded object-contain" />
+                    <div className="min-w-0 w-[115%] max-w-[calc(100%+60px)]">
+                      <p className="text-[18.4px] leading-snug break-words">{it.name}</p>
+                      {sizeLabel && <div className="text-[13.8px] text-gray-600">Size: {sizeLabel}</div>}
                       {it.selectedColor && <div className="text-xs text-gray-500">Color: {it.selectedColor}</div>}
                     </div>
 
                     <button
                       onClick={() => removeItem(it.id, it.selectedColor, it.selectedSize, it.cartItemId)}
-                      className="ml-auto h-8 w-8 rounded-full hover:bg-black/10 "
+                      className="ml-auto h-9 w-9 grid place-items-center rounded-full text-[#b91c1c] hover:bg-red-100"
                       aria-label="Remove"
                       title="Remove"
                     >
-                      🗑
+                      <IoTrash className="h-[18.4px] w-[18.4px]" style={{ strokeWidth: 2.5 }} />
                     </button>
 
                     {/* price & qty line */}
                     <div className="col-start-2">
-                      <p>{formatVND(it.price)}</p>
+                      <p className="text-[20.24px] font-bold">{formatVND(it.price)}</p>
                     </div>
                     <div className="col-start-3 flex items-center justify-end">
                       <div className="flex items-center rounded-full border border-black/20 bg-[#efe5d6] px-2">
@@ -324,13 +324,13 @@ export default function CartModal({ open, onClose }) {
                   </div>
 
                   {/* Divider */}
-                  {i !== items.length - 1 && <div className="mt-4 h-px w-full bg-black/15" />}
+
 
                   {/* Fulfillment & Offers */}
-                  <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-medium">
+                  <div className="mt-3 flex flex-col items-start gap-3 text-xs font-medium">
                     {/* Fulfillment Info */}
                     <div className="flex items-center gap-3">
-                      <span className="text-base font-medium">Fulfillment:</span>
+                      <span className="text-base font-medium">Delivery:</span>
                       <button
                         onClick={() => setEditingFulfillment(it.cartItemId)}
                         className="inline-flex items-center gap-2 rounded-md border border-black/20 bg-[#CDC2AF] px-3 py-1 hover:bg-white/70"
@@ -343,14 +343,14 @@ export default function CartModal({ open, onClose }) {
                         ) : (
                           <>
                             <IoHome className="text-sm" />
-                            Ship: {it.sourceBranchName || 'Warehouse'}
+                            Ship: {it.sourceBranchName || 'Auto select'}
                           </>
                         )}
                         <span className="ml-1 text-xs opacity-50">✎</span>
                       </button>
                     </div>
 
-                    <div className="h-7 w-px bg-black/20" />
+
 
                     {/* Voucher Selection */}
                     <div className="flex items-center gap-3">
@@ -381,7 +381,7 @@ export default function CartModal({ open, onClose }) {
           </div>
 
           {/* RIGHT – form */}
-          <div className="space-y-4 text-base font-medium">
+          <div className="min-w-0 space-y-4 text-base font-medium">
             <div className="space-y-1">
               <label className="">Name</label>
               <input
@@ -394,7 +394,7 @@ export default function CartModal({ open, onClose }) {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_260px]">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <div className="space-y-1">
                 <label className="">Address</label>
                 <input
@@ -436,24 +436,25 @@ export default function CartModal({ open, onClose }) {
               {/* Default View - Price Summary */}
               <div className={`transition-transform duration-500 ease-in-out ${showPaymentModal ? '-translate-x-full opacity-0' : 'translate-x-0 opacity-100'}`}>
                 <div className="mx-1 p-4">
-                    <div className="mb-1 flex items-center justify-between text-[15px] text-[#2f2f2f]">
+                    <div className="mb-2 pb-2 border-b border-[#434237]/35 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
                         <span className="font-medium">Sub Total</span>
                         <span className="font-semibold">{formatVND(subtotal)}</span>
                     </div>
 
                     {voucherDiscount ? (
-                    <div className="mb-1 flex items-center justify-between text-[15px] text-[#2f2f2f]">
+                    <div className="mb-2 pb-2 border-b border-[#434237]/35 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
                         <span className="font-medium">After Voucher</span>
                         <span className="font-semibold">{formatVND(totalAfterVoucher)}</span>
                     </div>
                     ) : null}
 
-                    <div className="mb-1 flex items-center justify-between text-[15px] text-[#2f2f2f]">
+                    <section aria-label="Available points" className="mb-3 pb-3 border-b border-[#434237]/35">
+                    <div className="mb-2 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
                         <span className="font-medium">Available Points</span>
                         <span className="font-semibold">{availablePoints}</span>
                     </div>
 
-                    <div className="mb-1 flex items-center justify-between text-[15px] text-[#2f2f2f]">
+                    <div className="mb-2 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
                         <span className="font-medium">Use Points</span>
                         <input
                             type="number"
@@ -471,7 +472,7 @@ export default function CartModal({ open, onClose }) {
                         />
                     </div>
 
-                    <div className="mb-1 flex items-center justify-between text-[12px] text-gray-600">
+                    <div className="mb-1 pl-4 flex items-center justify-between text-[12px] text-gray-600">
                         <span className="font-light">
                             Max: {formatVND(Math.floor(totalAfterVoucher * 0.5))} (50% of price)
                         </span>
@@ -479,14 +480,15 @@ export default function CartModal({ open, onClose }) {
                     </div>
 
                     {pointsUsed > 0 && (
-                    <div className="mb-1 flex items-center justify-between text-[15px] text-[#2f2f2f]">
+                    <div className="mb-2 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
                         <span className="font-medium">Points Used</span>
                         <span className="font-semibold">- {formatVND(pointsUsed)}</span>
                     </div>
                     )}
-                    <div className="mb-3 flex items-center justify-between text-[15px] text-[#2f2f2f]">
+                    </section>
+                    <div className="mb-3 mt-3 p-3 rounded-lg bg-[#434237] flex items-center justify-between gap-3 text-[19.5px] text-white">
                         <span className="font-medium">Total to Pay</span>
-                        <span className="font-semibold">{formatVND(total)}</span>
+                        <span className="font-bold">{formatVND(total)}</span>
                     </div>
                     <div className="flex gap-4">
                         <NavLink to="/store" className="text-center flex-1 rounded-full border border-black/30 bg-[#CDC2AF] py-3 text-[15px] font-medium text-[#2f2f2f] hover:bg-black/10">
