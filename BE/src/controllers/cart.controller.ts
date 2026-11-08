@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from ".."; 
 import { State } from "@prisma/client";
+import { spendPointsTx, calcMaxRedeemablePoints } from "./points.controller";
 const CART_ITEM_INCLUDE = {
   Clothes: { include: { mainImg: true } },
   Size: true,
@@ -130,75 +131,85 @@ export const updateCart = async (req: Request, res: Response) => {
   }
 }
 
+// COD: record the order and reserve stock without claiming payment or delivery completion.
 export const placeOrder = async (req: Request, res: Response) => {
-  const { id } = req.params;
-
+  if (!req.user) return res.status(401).json({ message: 'User not authenticated' });
+  const cartId = Number(req.params.id);
+  const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+  const couponCode = typeof req.body.couponCode === 'string' ? req.body.couponCode.trim() : '';
+  const pointsUsed = req.body.pointsUsed ?? 0;
+  if (!Number.isSafeInteger(cartId) || cartId <= 0 || !Number.isSafeInteger(pointsUsed) || pointsUsed < 0 || address.length > 1024) {
+    return res.status(400).json({ message: 'Invalid order details' });
+  }
+  const userId = req.user.id;
+  const fail = (status: number, message: string): never => { throw Object.assign(new Error(message), { status }); };
   try {
-    // Get cart with all items and fulfillment details
-    const cart = await prisma.cart.findUnique({
-      where: { id: parseInt(id) },
-      include: {
-        items: {
-          include: CART_ITEM_INCLUDE
-        }
+    const order = await prisma.$transaction(async tx => {
+      const cart = await tx.cart.findUnique({ where: { id: cartId }, include: { items: { include: CART_ITEM_INCLUDE, orderBy: { sizeId: 'asc' } } } });
+      if (!cart || cart.userId !== userId) fail(404, 'Cart not found');
+      if (cart!.state !== State.PENDING) fail(409, 'This cart has already been submitted');
+      if (!cart!.items.length) fail(400, 'Cannot place order with empty cart');
+      if (cart!.items.some(item => item.fulfillmentMethod === 'ship') && !address) fail(400, 'A delivery address is required');
+      // Claim the cart inside the same transaction; retries cannot create a second order.
+      const claim = await tx.cart.updateMany({ where: { id: cartId, userId, state: State.PENDING }, data: { state: State.ORDERED } });
+      if (claim.count !== 1) fail(409, 'This cart has already been submitted');
+      let subtotal = 0;
+      for (const item of cart!.items) {
+        if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0 || item.Size.clothesId !== item.ClothesId ||
+          !['ship', 'pickup'].includes(item.fulfillmentMethod)) fail(400, 'Invalid cart item');
+        subtotal += item.Clothes.price * item.quantity;
       }
-    });
-
-    if (!cart) {
-      return res.status(404).json({ message: "Cart not found" });
-    }
-
-    if (cart.items.length === 0) {
-      return res.status(400).json({ message: "Cannot place order with empty cart" });
-    }
-
-    // 🔒 RACE CONDITION PREVENTION: Validate stock availability before placing order
-    for (const item of cart.items) {
-      const branchId = item.sourceBranchId || item.pickupBranchId;
-      
-      if (branchId) {
-        const stock = await prisma.stock.findFirst({
-          where: {
-            branchId: branchId,
-            sizeId: item.sizeId
-          }
+      let discounted = subtotal;
+      if (couponCode) {
+        const coupon = await tx.coupon.findUnique({ where: { couponCode } });
+        if (!coupon || !coupon.isActive || coupon.expiryDate <= new Date() || coupon.stock <= 0 ||
+          coupon.discount <= 0 || coupon.discount > 100) fail(400, 'Voucher is no longer available');
+        const percentage = coupon!.discount < 1 ? coupon!.discount * 100 : coupon!.discount;
+        discounted = subtotal * (100 - percentage) / 100;
+        const used = await tx.coupon.updateMany({ where: { id: coupon!.id, stock: { gt: 0 }, isActive: true }, data: { stock: { decrement: 1 } } });
+        if (used.count !== 1) fail(409, 'Voucher is no longer available');
+      }
+      const owner = await tx.user.findUnique({ where: { id: userId }, select: { points: true } });
+      if (!owner || pointsUsed > owner.points || pointsUsed > calcMaxRedeemablePoints(discounted)) fail(400, 'Invalid points amount');
+      const transaction = await tx.transaction.create({ data: {
+        userId, amount: Math.round(discounted - pointsUsed), method: 'COD', couponCode: couponCode || null,
+      } });
+      if (pointsUsed > 0) await spendPointsTx(tx, { userId, transactionId: transaction.id, pointsToUse: pointsUsed });
+      for (const item of cart!.items) {
+        const pickup = item.fulfillmentMethod === 'pickup';
+        if (pickup && !item.pickupBranchId) fail(400, 'Select a pickup store');
+        const stocks = await tx.stock.findMany({ where: { sizeId: item.sizeId, quantity: { gt: 0 },
+          branch: { isActive: true, ...(pickup ? { id: item.pickupBranchId!, code: { not: 'ONLINE-WH' } } : {}) },
+        }, include: { branch: true }, orderBy: { branchId: 'asc' } });
+        stocks.sort((a, b) => {
+          const rank = (stock: typeof a) => stock.branchId === item.sourceBranchId ? 0 : stock.branch.code === 'ONLINE-WH' ? 1 : 2;
+          return rank(a) - rank(b);
         });
-        
-        if (!stock || stock.quantity < item.quantity) {
-          return res.status(400).json({ 
-            message: `Insufficient stock for item. Available: ${stock?.quantity || 0}, Requested: ${item.quantity}`,
-            clothesId: item.ClothesId,
-            branchId: branchId
-          });
-        }
-      } else if (item.Size) {
-        if (item.Size.quantity < item.quantity) {
-          return res.status(400).json({ 
-            message: `Insufficient stock for size. Available: ${item.Size.quantity}, Requested: ${item.quantity}`,
-            sizeId: item.sizeId
-          });
-        }
-      }
-    }
-
-    // Update cart state to ORDERED
-    const updatedCart = await prisma.cart.update({
-      where: { id: parseInt(id) },
-      data: { state: "ORDERED" },
-      include: {
-        items: {
-          include: CART_ITEM_INCLUDE
+        if (stocks.reduce((sum, stock) => sum + stock.quantity, 0) < item.quantity) fail(409, 'Not enough stock at the selected location');
+        const reserved = await tx.size.updateMany({ where: { id: item.sizeId, quantity: { gte: item.quantity } }, data: { quantity: { decrement: item.quantity } } });
+        if (reserved.count !== 1) fail(409, 'This size is no longer available');
+        let remaining = item.quantity;
+        for (const stock of stocks) {
+          if (!remaining) break;
+          const quantity = Math.min(stock.quantity, remaining);
+          const changed = await tx.stock.updateMany({ where: { id: stock.id, quantity: { gte: quantity } }, data: { quantity: { decrement: quantity } } });
+          if (changed.count !== 1) fail(409, 'Stock changed; please try again');
+          await tx.transactionDetail.create({ data: {
+            transactionId: transaction.id, clothesId: item.ClothesId, sizeId: item.sizeId,
+            quantity, price: item.Clothes.price,
+            shipping: { create: { userId, address: pickup ? stock.branch.address : address,
+              branchId: stock.branchId, type: pickup ? 'PICKUP' : 'SHIP', State: State.ORDERED } },
+          } });
+          remaining -= quantity;
         }
       }
-    });
-
-    res.status(200).json({ 
-      message: "Order placed successfully",
-      cart: updatedCart 
-    });
-  } catch (error) {
-    console.error("Error placing order:", error);
-    res.status(500).json({ message: "Internal server error" });
+      // COD is unpaid: do not award points or mark items as owned/received here.
+      return { id: transaction.id, amount: transaction.amount, method: 'COD', state: State.ORDERED };
+    }, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 });
+    return res.status(201).json({ message: 'Order received. Payment is due on receipt.', order });
+  } catch (error: any) {
+    if (error.code === 'P2034') return res.status(409).json({ message: 'Stock changed; please try again' });
+    return res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not place order' });
   }
 };
 

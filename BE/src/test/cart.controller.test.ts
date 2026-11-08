@@ -124,16 +124,6 @@ describe("Cart Controller", () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
-  // 10. placeOrder success
-  it("placeOrder: should update cart state to ORDERED", async () => {
-    (prisma.cartItem.findMany as jest.Mock).mockResolvedValue([{ id: 1 }]);
-    (prisma.cart.update as jest.Mock).mockResolvedValue({ id: 1, state: "ORDERED" });
-    const req = mockReq({}, { id: "1" }, { id: 1 });
-    const res = mockRes();
-    await CartController.placeOrder(req, res);
-    expect(res.status).toHaveBeenCalledWith(200);
-  });
-
   // 11. deleteCart success
   it("deleteCart: should delete user's pending cart", async () => {
     (prisma.cart.findFirst as jest.Mock).mockResolvedValue({ id: 1 });
@@ -227,5 +217,77 @@ describe("Cart Controller", () => {
     const res = mockRes();
     await CartController.deleteCartItemFromCart(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+// Focused regression checks for the restored COD flow.
+describe('COD checkout', () => {
+  let tx: any;
+  beforeEach(() => {
+    const cart = { id: 90, userId: 1, state: 'PENDING', items: [{
+      ClothesId: 3, sizeId: 8, quantity: 2, fulfillmentMethod: 'pickup', pickupBranchId: 4,
+      sourceBranchId: null, Clothes: { price: 220000 }, Size: { clothesId: 3 },
+    }] };
+    tx = {
+      cart: { findUnique: jest.fn().mockResolvedValue(cart), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      user: { findUnique: jest.fn().mockResolvedValue({ points: 0 }) },
+      coupon: { findUnique: jest.fn(), updateMany: jest.fn() },
+      transaction: { create: jest.fn().mockImplementation(({ data }) => ({ id: 70, ...data })) },
+      size: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      stock: {
+        findMany: jest.fn().mockResolvedValue([{ id: 80, branchId: 4, quantity: 5, branch: { code: 'STORE-1', address: 'Demo store' } }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      transactionDetail: { create: jest.fn().mockResolvedValue({ id: 71 }) },
+    };
+    (prisma as any).$transaction = jest.fn((callback: any) => callback(tx));
+  });
+  const submit = async (body = {}, user: any = { id: 1 }) => {
+    const req = mockReq(body, { id: '90' }, user);
+    const res = mockRes();
+    await CartController.placeOrder(req, res);
+    return res;
+  };
+  it('rejects requests without authentication', async () => {
+    const res = mockRes();
+    await CartController.placeOrder(mockReqNoUser({}, { id: '90' }), res);
+    expect(res.status).toHaveBeenCalledWith(401);
+  });
+  it('does not allow checkout of another user cart', async () => {
+    const res = await submit({}, { id: 2 });
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+  });
+  it('rejects a cart already submitted', async () => {
+    tx.cart.findUnique.mockResolvedValue({ userId: 1, state: 'ORDERED' });
+    expect((await submit()).status).toHaveBeenCalledWith(409);
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+  });
+  it('records unpaid COD, server price, exact store and ordered status', async () => {
+    expect((await submit({ amount: 1 })).status).toHaveBeenCalledWith(201);
+    expect(tx.transaction.create).toHaveBeenCalledWith({ data: expect.objectContaining({ amount: 440000, method: 'COD', userId: 1 }) });
+    expect(tx.transactionDetail.create).toHaveBeenCalledWith({ data: expect.objectContaining({ quantity: 2, price: 220000,
+      shipping: { create: expect.objectContaining({ branchId: 4, type: 'PICKUP', State: 'ORDERED' }) } }) });
+    expect(tx.stock.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { quantity: { decrement: 2 } } }));
+  });
+  it('rejects pickup when the selected store lacks stock', async () => {
+    tx.stock.findMany.mockResolvedValue([]);
+    expect((await submit()).status).toHaveBeenCalledWith(409);
+    expect(tx.transactionDetail.create).not.toHaveBeenCalled();
+  });
+  it('requires a delivery address for shipping', async () => {
+    const cart = await tx.cart.findUnique();
+    cart.items[0].fulfillmentMethod = 'ship';
+    expect((await submit()).status).toHaveBeenCalledWith(400);
+    expect(tx.cart.updateMany).not.toHaveBeenCalled();
+  });
+  it('rejects points exceeding the balance', async () => {
+    expect((await submit({ pointsUsed: 1 })).status).toHaveBeenCalledWith(400);
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+  });
+  it('stops checkout if stock changes during reservation', async () => {
+    tx.stock.updateMany.mockResolvedValue({ count: 0 });
+    expect((await submit()).status).toHaveBeenCalledWith(409);
+    expect(tx.transactionDetail.create).not.toHaveBeenCalled();
   });
 });

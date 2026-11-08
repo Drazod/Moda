@@ -38,6 +38,7 @@ export default function CartModal({ open, onClose }) {
   const [voucherDiscount, setVoucherDiscount] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
+  const [submittingPayment, setSubmittingPayment] = useState(false);
   const [editingFulfillment, setEditingFulfillment] = useState(null); // cartItemId being edited
   const [cartId, setCartId] = useState(undefined);
 
@@ -195,7 +196,17 @@ export default function CartModal({ open, onClose }) {
       return;
     }
 
+    if (submittingPayment) return;
+    setSubmittingPayment(true);
     try {
+      if (selectedPaymentMethod === "COD") {
+        const response = await axiosInstance.put(`/cart/placeOrder/${cartId}`, {
+          address: form.address, couponCode: selectedVoucher, pointsUsed,
+        });
+        toast.success(`Order #${response.data.order.id} received. Payment is due on receipt.`);
+        window.location.assign("/transactions");
+        return;
+      }
       const endpoint = selectedPaymentMethod === "MOMO" 
         ? "/momo/create-payment" 
         : "/vnpay/create-payment";
@@ -213,7 +224,9 @@ export default function CartModal({ open, onClose }) {
       const paymentUrl = res.data.paymentUrl || res.data.payUrl;
       window.location.href = paymentUrl;
     } catch (err) {
-      alert("Failed to initiate payment. Please try again.");
+      toast.error(err.response?.data?.message || "Could not submit payment. Please try again.");
+    } finally {
+      setSubmittingPayment(false);
     }
   };
 
@@ -500,6 +513,11 @@ export default function CartModal({ open, onClose }) {
                 <div className="mx-1 p-4 space-y-2">
                   <p className="text-base font-semibold text-[#2f2f2f] mb-2">Select Payment Method</p>
                     
+                  <button onClick={() => setSelectedPaymentMethod("COD")}
+                    className={`w-full p-3 rounded-lg border-2 text-left transition ${selectedPaymentMethod === "COD" ? "border-[#434237] bg-[#efe5d6]" : "border-gray-300 hover:border-[#434237]"}`}>
+                    <div className="font-semibold text-[#2f2f2f] text-sm">Pay on receipt (COD)</div>
+                    <div className="text-xs text-gray-600">Place your order now; pay when you receive it.</div>
+                  </button>
                   {/* MoMo Payment Option */}
                   <button
                     onClick={() => setSelectedPaymentMethod("MOMO")}
@@ -545,11 +563,11 @@ export default function CartModal({ open, onClose }) {
                     </button>
                     <button
                       onClick={handlePaymentSubmit}
-                      disabled={!selectedPaymentMethod}
+                      disabled={!selectedPaymentMethod || submittingPayment}
                       className="flex-1 rounded-full py-3 text-[14px] font-semibold text-white hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       style={{ background: darkBtn }}
                     >
-                      Continue
+                      {submittingPayment ? "Submitting…" : selectedPaymentMethod === "COD" ? "Place order" : "Continue"}
                     </button>
                   </div>
                 </div>
