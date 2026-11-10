@@ -4,7 +4,6 @@ import VoucherPanel from "../components/cart/voucherPanel";
 import { useAuth } from "../context/AuthContext";
 import axiosInstance from "../configs/axiosInstance";
 import { NavLink } from "react-router-dom";
-import momo from "../assets/cart/momo.png";
 import vnpay from "../assets/cart/vnpay.svg";
 import FulfillmentOptions from "../components/FulfillmentOptions";
 import { IoStorefront, IoHome, IoTrash } from 'react-icons/io5';
@@ -191,7 +190,7 @@ export default function CartModal({ open, onClose }) {
   };
 
   const handlePaymentSubmit = async () => {
-    if (!selectedPaymentMethod) {
+    if (!["COD", "VNPAY"].includes(selectedPaymentMethod)) {
       alert("Please select a payment method.");
       return;
     }
@@ -520,19 +519,16 @@ export default function CartModal({ open, onClose }) {
                     <div className="font-semibold text-[#2f2f2f] text-sm">Pay on receipt (COD)</div>
                     <div className="text-xs text-gray-600">Place your order now; pay when you receive it.</div>
                   </button>
-                  {/* MoMo Payment Option */}
+                  {/* Reserved payment option. MoMo integration remains in the backend. */}
                   <button
-                    onClick={() => setSelectedPaymentMethod("MOMO")}
-                    className={`w-full p-3 rounded-lg border-2 transition flex items-center gap-3 ${
-                      selectedPaymentMethod === "MOMO"
-                        ? "border-pink-500 bg-pink-50"
-                        : "border-gray-300 hover:border-pink-300"
-                    }`}
+                    type="button"
+                    disabled
+                    className="w-full p-3 rounded-lg border-2 border-[#BFAF92] bg-[#CDC2AF]/40 flex items-center gap-3 cursor-not-allowed opacity-60"
                   >
-                    <img src={momo} alt="MoMo" className="w-12 h-12 object-contain" />
+                    <span aria-hidden="true" className="w-12 h-12 flex items-center justify-center text-2xl text-[#434237]">—</span>
                     <div className="text-left">
-                      <div className="font-semibold text-[#2f2f2f] text-sm">MoMo E-Wallet</div>
-                      <div className="text-xs text-gray-600">Pay with MoMo app</div>
+                      <div className="font-semibold text-[#2f2f2f] text-sm">Updated Later</div>
+                      <div className="text-xs text-gray-600">Currently unavailable</div>
                     </div>
                   </button>
 
@@ -565,7 +561,7 @@ export default function CartModal({ open, onClose }) {
                     </button>
                     <button
                       onClick={handlePaymentSubmit}
-                      disabled={!selectedPaymentMethod || submittingPayment}
+                      disabled={!["COD", "VNPAY"].includes(selectedPaymentMethod) || submittingPayment}
                       className="flex-1 rounded-full py-3 text-[14px] font-semibold text-white hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       style={{ background: darkBtn }}
                     >
