@@ -1,21 +1,53 @@
 {
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "label": "Moda: API local",
-      "type": "shell",
-      "command": "npm start",
-      "options": { "cwd": "${workspaceFolder}/BE" },
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "Moda: FE local",
-      "type": "shell",
-      "command": "npm run dev",
-      "options": { "cwd": "${workspaceFolder}/FE" },
-      "isBackground": true,
-      "problemMatcher": []
-    }
-  ]
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Moda: API local",
+			"type": "shell",
+			"command": "npm start",
+			"options": {
+				"cwd": "${workspaceFolder}/BE"
+			},
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Moda: FE local",
+			"type": "shell",
+			"command": "npm run dev",
+			"options": {
+				"cwd": "${workspaceFolder}/FE"
+			},
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Moda: HTTPS tunnel",
+			"type": "shell",
+			"command": "\"${userHome}/.local/bin/cloudflared\"",
+			"args": [
+				"tunnel",
+				"--url",
+				"http://127.0.0.1:4000",
+				"--protocol",
+				"http2"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Moda: FE build",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"FE",
+				"run",
+				"build"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
 }

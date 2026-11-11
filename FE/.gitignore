@@ -26,3 +26,8 @@ dist-ssr
 # Extra
 .env
 .env.local
+.vercel/
+.env.*
+!.env.example
+.vercel
+.env*
