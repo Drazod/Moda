@@ -30,3 +30,7 @@ export const firebaseServiceAccount = {
 export const PORT = process.env.PORT;
 export const SERVER_URL = process.env.SERVER_URL;
 export const JWT_SECRET = process.env.JWT_SECRET;
+// Exact frontend origins; configurable again when the API moves to Railway.
+export const CORS_ORIGINS = (process.env.CORS_ORIGINS ||
+    'http://localhost:5173,http://127.0.0.1:5173,https://moda-local-demo.vercel.app')
+    .split(',').map(origin => origin.trim()).filter(Boolean);

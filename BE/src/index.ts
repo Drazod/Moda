@@ -1,6 +1,6 @@
 import express from 'express';
 import http from 'http';
-import { PORT, SERVER_URL, firebaseConfig } from './configs';
+import { PORT, SERVER_URL, firebaseConfig, CORS_ORIGINS } from './configs';
 import { PrismaClient } from '@prisma/client';
 import route from './routes/index.routes';
 import cors from 'cors';
@@ -44,7 +44,9 @@ export const prisma = new PrismaClient({
     log: ['query', 'info', 'error']
 })
 
-const allowedOrigins = ['https://moda-six.vercel.app', 'http://localhost:5173','https://moda-six.vercel.app'];
+// Previous deployed origins (retained for reference):
+// const allowedOrigins = ['https://moda-six.vercel.app', 'http://localhost:5173','https://moda-six.vercel.app'];
+const allowedOrigins = CORS_ORIGINS;
 
 const corsOptions = {
      origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void)  => {
@@ -133,6 +135,7 @@ app.use(morgan("dev"));
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(cors(corsOptions));
 app.use(express.json());
+app.get('/health', (_req, res) => { res.json({ status: 'ok' }); });
 app.use(route);
 
 server.listen(PORT, () => {

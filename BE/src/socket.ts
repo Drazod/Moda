@@ -1,18 +1,34 @@
 
 import { Server } from "socket.io";
 import { Server as HttpServer } from "http";
+import jwt from 'jsonwebtoken';
+import { CORS_ORIGINS, JWT_SECRET } from './configs';
 
 let io: Server;
 
 // Helper: get userId from handshake query (or token if you want to add JWT auth)
 function getUserIdFromSocket(socket: any): string | undefined {
   // Example: client connects with ws://.../?userId=123
-  return socket.handshake.query.userId as string | undefined;
+  // Previous unauthenticated room selection: socket.handshake.query.userId.
+  return socket.data.userId;
 }
 
 export function initSocket(server: HttpServer) {
   io = new Server(server, {
-    cors: { origin: "*" },
+    // Previous unrestricted setting: cors: { origin: "*" }.
+    cors: { origin: CORS_ORIGINS },
+  });
+  io.use((socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      if (typeof token !== 'string' || !JWT_SECRET) throw new Error('Unauthorized');
+      const payload = jwt.verify(token, JWT_SECRET);
+      if (typeof payload === 'string' || !Number.isSafeInteger(payload.id) || payload.id <= 0) {
+        throw new Error('Unauthorized');
+      }
+      socket.data.userId = String(payload.id);
+      next();
+    } catch { next(new Error('Unauthorized')); }
   });
   io.on("connection", (socket) => {
     const userId = getUserIdFromSocket(socket);

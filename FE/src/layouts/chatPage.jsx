@@ -1,3 +1,8 @@
+import { SOCKET_URL } from '../configs/apiBaseUrl';
+// Previous Railway configuration (retained for reference):
+// const SOCKET_URL = import.meta.env.DEV
+//   ? window.location.origin
+//   : "https://moda-production.up.railway.app";
 // ============================================================================
 // IMPORTS
 // ============================================================================
@@ -48,9 +53,7 @@ import {
 // ============================================================================
 // CONSTANTS
 // ============================================================================
-const SOCKET_URL = import.meta.env.DEV
-  ? window.location.origin
-  : "https://moda-production.up.railway.app";
+
 
 // ============================================================================
 // MAIN COMPONENT
@@ -753,6 +756,7 @@ const ChatPage = () => {
 
     socketRef.current = io(SOCKET_URL, {
       query: { userId: user.id },
+      auth: { token: localStorage.getItem("auth_token") },
       transports: ["websocket"],
     });
 

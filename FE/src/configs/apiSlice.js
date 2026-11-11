@@ -1,10 +1,13 @@
+import { API_BASE_URL } from './apiBaseUrl';
 import { fetchBaseQuery, createApi } from '@reduxjs/toolkit/query/react';
 import Cookies from "js-cookie";
 
 // Create the API slice using the re-authentication enabled base query
 export const apiSlice = createApi({
     baseQuery: fetchBaseQuery({
-      baseUrl: import.meta.env.DEV ? '' : 'https://moda-production.up.railway.app',
+      // Previous Railway configuration (retained for reference):
+      // baseUrl: import.meta.env.DEV ? '' : 'https://moda-production.up.railway.app',
+      baseUrl: API_BASE_URL,
       prepareHeaders: (headers) => {
         const token = Cookies.get("_auth");
         if (token) {
