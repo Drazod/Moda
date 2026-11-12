@@ -9,3 +9,8 @@ MODA_DEMO_STATUS.md
 # folders
 clothes
 /FE/public/demo-catalog-v2/
+
+# Local API diagnostics (may contain payment request metadata)
+BE/.vnpay-api.log
+
+BE/.vnpay-tunnel.log
