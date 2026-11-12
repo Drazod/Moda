@@ -291,6 +291,33 @@ model Shipping {
   updatedAt           DateTime          @updatedAt
 }
 
+// Persistent sandbox receipts. Existing local VnpayPayment data is preserved.
+model VnpayPayment {
+  txnRef               String   @id @db.VarChar(100)
+  cartId               Int
+  userId               Int
+  amount               Int
+  pointsUsed           Int      @default(0)
+  couponCode           String   @default("") @db.VarChar(191)
+  address              String   @db.VarChar(1024)
+  cartFingerprint      String   @db.VarChar(64)
+  status               String   @default("PENDING") @db.VarChar(24)
+  expiresAt            DateTime
+  transactionId        Int?     @unique
+  gatewayTransactionNo String?  @db.VarChar(100)
+  responseCode         String?  @db.VarChar(2)
+  reviewReason         String?  @db.VarChar(255)
+  itemsSnapshot        Json?
+  returnReceipt        Json?
+  confirmationSource   String?  @db.VarChar(24)
+  lastCheckedAt        DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([cartId])
+  @@index([userId])
+}
+
 model Transaction {
   id                 Int                 @id @default(autoincrement())
   amount             Float

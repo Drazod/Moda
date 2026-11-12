@@ -1,0 +1,27 @@
+-- Additive migration for clean installations; keep existing local payment receipts intact.
+CREATE TABLE IF NOT EXISTS `VnpayPayment` (
+  `txnRef` VARCHAR(100) NOT NULL,
+  `cartId` INTEGER NOT NULL,
+  `userId` INTEGER NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `pointsUsed` INTEGER NOT NULL DEFAULT 0,
+  `couponCode` VARCHAR(191) NOT NULL DEFAULT '',
+  `address` VARCHAR(1024) NOT NULL,
+  `cartFingerprint` VARCHAR(64) NOT NULL,
+  `status` VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+  `expiresAt` DATETIME(3) NOT NULL,
+  `transactionId` INTEGER NULL,
+  `gatewayTransactionNo` VARCHAR(100) NULL,
+  `responseCode` VARCHAR(2) NULL,
+  `reviewReason` VARCHAR(255) NULL,
+  `itemsSnapshot` JSON NULL,
+  `returnReceipt` JSON NULL,
+  `confirmationSource` VARCHAR(24) NULL,
+  `lastCheckedAt` DATETIME(3) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`txnRef`),
+  UNIQUE INDEX `VnpayPayment_transactionId_key` (`transactionId`),
+  INDEX `VnpayPayment_cartId_idx` (`cartId`),
+  INDEX `VnpayPayment_userId_idx` (`userId`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
