@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { prisma } from '..';
 import { randomUUID } from 'crypto';
 import { addPointsFromPaymentTx, spendPointsTx } from './points.controller';
-import { canonical, cartInclude, config, fail, fingerprint, quote, sign, stocksFor, verify, vnpayDate } from '../services/vnpay.services';
+import { canonical, cartInclude, config, fail, fingerprint, frontendForPayment, quote, sign, stocksFor, verify, vnpayDate } from '../services/vnpay.services';
 
 export const createPayment = async (req: Request, res: Response) => {
   if (!req.user) return res.status(401).json({ message: 'User not authenticated' });
@@ -37,12 +37,15 @@ export const createPayment = async (req: Request, res: Response) => {
     }, { isolationLevel: 'Serializable', timeout: 15000 });
     const bankCode = req.body.bankCode;
     if (bankCode && (typeof bankCode !== 'string' || !/^[A-Z0-9]{2,20}$/.test(bankCode))) fail('Invalid bank code');
+    const returnUrl = new URL(cfg.returnUrl);
+    const frontend = frontendForPayment(req.headers?.origin, cfg.frontendUrl);
+    if (frontend !== cfg.frontendUrl) returnUrl.searchParams.set('moda_frontend', frontend);
     const params: Record<string, string> = {
       vnp_Version: '2.1.0', vnp_Command: 'pay', vnp_TmnCode: cfg.tmnCode,
       vnp_Amount: String(attempt.amount * 100), vnp_CurrCode: 'VND',
       vnp_TxnRef: attempt.txnRef, vnp_OrderInfo: `Payment for MODA cart ${cartId}`,
       vnp_OrderType: 'fashion', vnp_Locale: req.body.language === 'en' ? 'en' : 'vn',
-      vnp_ReturnUrl: cfg.returnUrl, vnp_CreateDate: vnpayDate(now), vnp_ExpireDate: vnpayDate(expiresAt),
+      vnp_ReturnUrl: returnUrl.toString(), vnp_CreateDate: vnpayDate(now), vnp_ExpireDate: vnpayDate(expiresAt),
       vnp_IpAddr: req.socket.remoteAddress?.replace(/^::ffff:/, '') === '::1' ? '127.0.0.1' : req.socket.remoteAddress?.replace(/^::ffff:/, '') || '127.0.0.1',
       ...(bankCode ? { vnp_BankCode: bankCode } : {}),
     };
@@ -148,13 +151,14 @@ export const handleIpn = async (req: Request, res: Response) => {
 export const handleReturn = async (req: Request, res: Response) => {
   try {
     const cfg = config();
+    const frontend = frontendForPayment(req.query.moda_frontend, cfg.frontendUrl);
     const params = verify(req.query, cfg.secret);
-    if (!params || params.vnp_TmnCode !== cfg.tmnCode) return res.redirect(`${cfg.frontendUrl}/payment-failed?errorCode=InvalidSignature`);
+    if (!params || params.vnp_TmnCode !== cfg.tmnCode) return res.redirect(`${frontend}/payment-failed?errorCode=InvalidSignature`);
     const attempt = await prisma.vnpayPayment.findUnique({ where: { txnRef: params.vnp_TxnRef || '' } });
-    if (!attempt || params.vnp_Amount !== String(attempt.amount * 100)) return res.redirect(`${cfg.frontendUrl}/payment-failed?errorCode=InvalidAmount`);
+    if (!attempt || params.vnp_Amount !== String(attempt.amount * 100)) return res.redirect(`${frontend}/payment-failed?errorCode=InvalidAmount`);
     // Return is display-only, never a replacement for IPN. Store the signed receipt for later reconciliation.
     await prisma.vnpayPayment.update({ where: { txnRef: attempt.txnRef }, data: { returnReceipt: params } });
-    return res.redirect(`${cfg.frontendUrl}/payment-success?txnRef=${encodeURIComponent(attempt.txnRef)}`);
+    return res.redirect(`${frontend}/payment-success?txnRef=${encodeURIComponent(attempt.txnRef)}`);
   } catch { return res.status(503).send('Payment confirmation is temporarily unavailable. Please check Transaction History later.'); }
 };
 

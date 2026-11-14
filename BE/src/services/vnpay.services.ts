@@ -44,6 +44,13 @@ export function config() {
   return { tmnCode, secret, paymentUrl, returnUrl, frontendUrl };
 }
 
+// Local testing and the published demo share one API/IPN. Return to the frontend
+// that started checkout, but never redirect to an arbitrary client-supplied URL.
+export function frontendForPayment(value: unknown, defaultUrl: string) {
+  const allowed = [defaultUrl, 'http://localhost:5173', 'http://127.0.0.1:5173'];
+  return typeof value === 'string' && allowed.includes(value) ? value : defaultUrl;
+}
+
 export const cartInclude = {
   items: { include: { Clothes: true, Size: true }, orderBy: { id: 'asc' as const } },
 } satisfies Prisma.CartInclude;

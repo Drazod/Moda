@@ -51,6 +51,14 @@ const receipt = overrides => ({ vnp_TxnRef: 'abc', vnp_Amount: '20000000', vnp_R
   vnp_TransactionStatus: '00', vnp_TransactionNo: '123', ...overrides });
 
 test('date uses Vietnam time across day rollover', () => assert.equal(service.vnpayDate(new Date('2026-11-11T20:00:00Z')), '20261112030000'));
+test('Return frontend selection allows localhost and rejects off-site, path and array values', () => {
+  const fallback = 'https://example.test';
+  assert.equal(service.frontendForPayment('http://localhost:5173', fallback), 'http://localhost:5173');
+  for (const value of ['https://evil.test', '//evil.test', 'http://localhost:5173.evil.test',
+    'http://localhost:5173/elsewhere', ['http://localhost:5173']]) {
+    assert.equal(service.frontendForPayment(value, fallback), fallback);
+  }
+});
 test('canonical signs sorted UTF-8 fields with spaces encoded as plus', () => assert.equal(service.canonical({ z: 'A B', a: 'á&' }), 'a=%C3%A1%26&z=A+B'));
 test('signature validates and tampered amount fails', () => {
   const p = receipt({ vnp_TmnCode: 'TESTCODE' }); const hash = service.sign(p, 'unit-test-only');
@@ -70,6 +78,14 @@ test('create calculates server amount, ignores client amount and sets callback/e
 test('create refuses another user cart', async () => {
   const res = response(); await controller.createPayment({ user: { id: 2 }, body: { orderId: 1 }, socket: {} }, res);
   assert.equal(res.code, 404);
+});
+test('checkout from local FE uses public callback with an allowlisted local Return destination', async () => {
+  const res = response();
+  await controller.createPayment({ user: { id: 1 }, headers: { origin: 'http://localhost:5173' },
+    body: { orderId: 1, address: 'Demo address' }, socket: {} }, res);
+  const callback = new URL(new URL(res.body.paymentUrl).searchParams.get('vnp_ReturnUrl'));
+  assert.equal(callback.origin, 'https://example.test');
+  assert.equal(callback.searchParams.get('moda_frontend'), 'http://localhost:5173');
 });
 test('a previously paid Return blocks a second charge for the same cart', async () => {
   tx.vnpayPayment.findMany = async () => [{ status: 'PENDING', returnReceipt: { vnp_ResponseCode: '00' } }];
@@ -109,6 +125,13 @@ test('Return only displays a signed receipt; never settles the payment', async (
   const p = receipt({ vnp_TmnCode: 'TESTCODE' }); const res = response();
   await controller.handleReturn({ query: { ...p, vnp_SecureHash: service.sign(p, 'unit-test-only') } }, res);
   assert.ok(res.url.includes('txnRef=abc')); assert.equal(orders, 0); assert.equal(attempt.status, 'PENDING');
+});
+test('verified Return can return to local FE without creating an order', async () => {
+  const p = receipt({ vnp_TmnCode: 'TESTCODE' }); const res = response();
+  await controller.handleReturn({ query: { ...p, vnp_SecureHash: service.sign(p, 'unit-test-only'),
+    moda_frontend: 'http://localhost:5173' } }, res);
+  assert.equal(res.url, 'http://localhost:5173/payment-success?txnRef=abc');
+  assert.equal(orders, 0);
 });
 test('payment status is restricted to the owner', async () => {
   const res = response(); await controller.paymentStatus({ user: { id: 2 }, params: { txnRef: 'abc' } }, res); assert.equal(res.code, 404);
