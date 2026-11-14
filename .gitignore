@@ -1,8 +1,10 @@
 # files
 tmp1.txt
-tmp3.txt
 tmp2.txt
-Warning.txt
+
+Improve.txt
+VNPay.txt
+
 MODA_HANDOVER.md
 MODA_DEMO_STATUS.md
 
@@ -14,3 +16,6 @@ clothes
 BE/.vnpay-api.log
 
 BE/.vnpay-tunnel.log
+
+# Local ngrok diagnostics
+BE/.ngrok-tunnel.log
