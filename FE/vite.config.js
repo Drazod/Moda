@@ -4,6 +4,19 @@ import { release } from 'node:os';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // A callback URL here would turn /auth/login into /vnpay/ipn/auth/login.
+  // Fail before deploying a bundle with an unusable API address.
+  const apiBase = (env.VITE_API_BASE_URL || '').trim();
+  if (apiBase) {
+    let url;
+    try { url = new URL(apiBase); } catch {
+      throw new Error('VITE_API_BASE_URL must be a valid API origin, e.g. https://api.example.com');
+    }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+        url.pathname !== '/' || url.search || url.hash) {
+      throw new Error('VITE_API_BASE_URL must contain only the API origin. Remove /vnpay/ipn, /auth/login and other paths.');
+    }
+  }
   const target = env.MODA_API_TARGET || 'https://moda-production.up.railway.app';
   const apiPaths = [
     '/auth', '/clothes', '/cart', '/category', '/cartItem', '/user',
