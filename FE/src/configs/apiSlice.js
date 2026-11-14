@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './apiBaseUrl';
+import { API_BASE_URL, API_HEADERS } from './apiBaseUrl';
 import { fetchBaseQuery, createApi } from '@reduxjs/toolkit/query/react';
 import Cookies from "js-cookie";
 
@@ -9,6 +9,7 @@ export const apiSlice = createApi({
       // baseUrl: import.meta.env.DEV ? '' : 'https://moda-production.up.railway.app',
       baseUrl: API_BASE_URL,
       prepareHeaders: (headers) => {
+        Object.entries(API_HEADERS).forEach(([key, value]) => headers.set(key, value));
         const token = Cookies.get("_auth");
         if (token) {
           headers.set('Authorization', `Bearer ${token}`);

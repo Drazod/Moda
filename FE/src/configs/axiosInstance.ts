@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './apiBaseUrl';
+import { API_BASE_URL, API_HEADERS } from './apiBaseUrl';
 import axios, { InternalAxiosRequestConfig, AxiosResponse, AxiosError } from 'axios';
 
 const AUTH_TOKEN_KEY = 'auth_token';
@@ -9,6 +9,7 @@ const axiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
   headers: {
+    ...API_HEADERS,
     'Content-Type': 'application/json',
   },
 });

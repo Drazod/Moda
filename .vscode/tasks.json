@@ -48,6 +48,19 @@
 			"isBackground": false,
 			"problemMatcher": [],
 			"group": "build"
+		},
+		{
+			"label": "Moda: ngrok tunnel",
+			"type": "shell",
+			"command": "\"${userHome}/.local/bin/ngrok\"",
+			"args": [
+				"http",
+				"4000",
+				"--url",
+				"https://wannabe-universe-shifter.ngrok-free.dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
 		}
 	]
 }
