@@ -45,6 +45,7 @@ import AdminProfile from './layouts/dash/adminProfile.jsx';
 import AdminSettings from './layouts/dash/adminSettings.jsx';
 import CreateAdminAccount from './layouts/dash/createAdminAccount.jsx';
 import PaymentFail from "./layouts/paymentfail.jsx";
+import PaymentReturn from "./layouts/paymentreturn.jsx";
 import PaymentSuccess from "./layouts/paymentsuccess.jsx";
 const App = () => {
   usePresenceHeartbeat(20000);
@@ -60,6 +61,7 @@ const App = () => {
         <Route path="/product" element={<Product/>}/>
         <Route path="/fitting-room" element={<FittingRoom/>}/>
         <Route path="/cart" element={<CartModal/>}/>
+        <Route path="/payment-return" element={<PaymentReturn/>}/>
         <Route path="/payment-success" element={<PaymentSuccess/>}/>
         {/* <Route path="/payment-fail" element={<PaymentFail/>}/> */}
         <Route path="/payment-failed" element={<PaymentFail/>}/>

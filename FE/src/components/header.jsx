@@ -8,7 +8,7 @@ import CartModal from "../layouts/cart";
 import { Link } from "react-router-dom";
 
 export default function Header() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('openCart') === '1');
   const [isMobile, setIsMobile] = useState(
     typeof window !== "undefined" ? window.innerWidth < 768 : false
   );

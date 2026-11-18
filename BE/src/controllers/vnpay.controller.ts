@@ -24,7 +24,7 @@ export const createPayment = async (req: Request, res: Response) => {
         (payment.returnReceipt as Record<string, string> | null)?.vnp_ResponseCode === '00')) {
         fail('A previous payment for this cart needs confirmation. Do not pay again; check Transaction History or contact support.', 409);
       }
-      if (previous.some(payment => payment.expiresAt > now)) fail('A payment is already in progress for this cart. Please finish or cancel it first.', 409);
+      if (previous.some(payment => payment.expiresAt > now && (payment.returnReceipt as Record<string, string> | null)?.vnp_ResponseCode !== '24')) fail('A payment is already in progress for this cart. Please finish or cancel it first.', 409);
       const amount = await quote(tx, cart, address, couponCode, pointsUsed);
       // Ignore the client amount; persist the server-calculated quote before redirecting.
       return tx.vnpayPayment.create({ data: {
@@ -37,9 +37,10 @@ export const createPayment = async (req: Request, res: Response) => {
     }, { isolationLevel: 'Serializable', timeout: 15000 });
     const bankCode = req.body.bankCode;
     if (bankCode && (typeof bankCode !== 'string' || !/^[A-Z0-9]{2,20}$/.test(bankCode))) fail('Invalid bank code');
-    const returnUrl = new URL(cfg.returnUrl);
+    // Previous backend Return URL retained in config for already-issued payments.
+    // New payments return directly to FE, avoiding the ngrok HTML interstitial.
     const frontend = frontendForPayment(req.headers?.origin, cfg.frontendUrl);
-    if (frontend !== cfg.frontendUrl) returnUrl.searchParams.set('moda_frontend', frontend);
+    const returnUrl = new URL('/payment-return', frontend);
     const params: Record<string, string> = {
       vnp_Version: '2.1.0', vnp_Command: 'pay', vnp_TmnCode: cfg.tmnCode,
       vnp_Amount: String(attempt.amount * 100), vnp_CurrCode: 'VND',
@@ -151,14 +152,19 @@ export const handleIpn = async (req: Request, res: Response) => {
 export const handleReturn = async (req: Request, res: Response) => {
   try {
     const cfg = config();
+    const ajax = req.method === 'POST';
+    const query = ajax ? req.body : req.query;
     const frontend = frontendForPayment(req.query.moda_frontend, cfg.frontendUrl);
-    const params = verify(req.query, cfg.secret);
-    if (!params || params.vnp_TmnCode !== cfg.tmnCode) return res.redirect(`${frontend}/payment-failed?errorCode=InvalidSignature`);
+    const invalid = (code: string) => ajax ? res.status(400).json({ message: code }) : res.redirect(`${frontend}/payment-failed?errorCode=${code}`);
+    const params = verify(query, cfg.secret);
+    if (!params || params.vnp_TmnCode !== cfg.tmnCode) return invalid('InvalidSignature');
     const attempt = await prisma.vnpayPayment.findUnique({ where: { txnRef: params.vnp_TxnRef || '' } });
-    if (!attempt || params.vnp_Amount !== String(attempt.amount * 100)) return res.redirect(`${frontend}/payment-failed?errorCode=InvalidAmount`);
+    if (!attempt || params.vnp_Amount !== String(attempt.amount * 100)) return invalid('InvalidAmount');
     // Return is display-only, never a replacement for IPN. Store the signed receipt for later reconciliation.
     await prisma.vnpayPayment.update({ where: { txnRef: attempt.txnRef }, data: { returnReceipt: params } });
-    return res.redirect(`${frontend}/payment-success?txnRef=${encodeURIComponent(attempt.txnRef)}`);
+    const cancelled = params.vnp_ResponseCode === '24' && !['SUCCEEDED', 'PAID_REVIEW'].includes(attempt.status);
+    if (ajax) return res.json({ txnRef: attempt.txnRef, cancelled });
+    return res.redirect(`${frontend}/${cancelled ? 'cart?payment=cancelled&' : 'payment-success?'}txnRef=${encodeURIComponent(attempt.txnRef)}`);
   } catch { return res.status(503).send('Payment confirmation is temporarily unavailable. Please check Transaction History later.'); }
 };
 

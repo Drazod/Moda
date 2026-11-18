@@ -1,5 +1,6 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { useCart } from "../context/CartContext";
+import OrderDialog from "../components/user/orderDialog";
 import VoucherPanel from "../components/cart/voucherPanel";
 import { useAuth } from "../context/AuthContext";
 import axiosInstance from "../configs/axiosInstance";
@@ -40,6 +41,25 @@ export default function CartModal({ open, onClose }) {
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [editingFulfillment, setEditingFulfillment] = useState(null); // cartItemId being edited
   const [cartId, setCartId] = useState(undefined);
+  const cancelledForm = useRef(null);
+  const [cancelled, setCancelled] = useState(() => new URLSearchParams(window.location.search).get('payment') === 'cancelled');
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('payment') !== 'cancelled') return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('modaPaymentReturn') || 'null');
+      if (saved?.txnRef === query.get('txnRef')) {
+        // The cart loads asynchronously; retain the requested points until its totals are known.
+        sessionStorage.setItem('modaCancelledPoints', String(saved.pointsToUse || 0));
+        cancelledForm.current = saved;
+        setForm(current => ({ ...current, address: saved.address || current.address, message: saved.message || '' }));
+        sessionStorage.removeItem('modaPaymentReturn');
+      }
+    } catch { /* A missing browser snapshot does not affect the server cart. */ }
+    const url = new URL(window.location.href);
+    ['payment', 'txnRef', 'openCart'].forEach(key => url.searchParams.delete(key));
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
+  }, []);
 
   // ============================================================================
   // COMPUTED VALUES
@@ -71,7 +91,8 @@ export default function CartModal({ open, onClose }) {
       setForm((f) => ({
         ...f,
         name: user.name || "",
-        address: user.address || "",
+        address: cancelledForm.current?.address || user.address || "",
+        message: cancelledForm.current?.message || f.message,
         phone: user.phone || "",
       }));
     }
@@ -101,7 +122,11 @@ export default function CartModal({ open, onClose }) {
   }, [open, items, user]);
 
   useEffect(() => {
-    setPointsToUse((p) => Math.min(Math.max(0, p), maxUsablePoints));
+    const saved = sessionStorage.getItem('modaCancelledPoints');
+    if (saved !== null && items.length > 0) {
+      setPointsToUse(Math.min(Math.max(0, Number(saved) || 0), maxUsablePoints));
+      sessionStorage.removeItem('modaCancelledPoints');
+    } else setPointsToUse((p) => Math.min(Math.max(0, p), maxUsablePoints));
   }, [maxUsablePoints]);
 
   // ============================================================================
@@ -182,7 +207,7 @@ export default function CartModal({ open, onClose }) {
   };
 
   const handleCheckout = () => {
-    if (!cartId) {
+    if (!items.length || totalQty < 1 || !cartId) {
       alert("No cart ID found. Please add items to cart.");
       return;
     }
@@ -195,7 +220,7 @@ export default function CartModal({ open, onClose }) {
       return;
     }
 
-    if (submittingPayment) return;
+    if (submittingPayment || totalQty < 1 || !cartId) return;
     setSubmittingPayment(true);
     try {
       if (selectedPaymentMethod === "COD") {
@@ -220,6 +245,10 @@ export default function CartModal({ open, onClose }) {
         pointsUsed: pointsUsed,
       });
       
+      sessionStorage.setItem('modaPaymentReturn', JSON.stringify({
+        txnRef: res.data.txnRef, path: window.location.pathname + window.location.search,
+        pointsToUse, address: form.address, message: form.message,
+      }));
       const paymentUrl = res.data.paymentUrl || res.data.payUrl;
       window.location.href = paymentUrl;
     } catch (err) {
@@ -236,6 +265,10 @@ export default function CartModal({ open, onClose }) {
 
   return (
     <div className="fixed inset-0 z-[100] font-Jsans">
+      {cancelled && <OrderDialog title="Payment cancelled" small onClose={() => setCancelled(false)}>
+        <p>Your payment was cancelled. Your items are still in your cart.</p>
+        <button onClick={() => setCancelled(false)} className="mt-5 w-full rounded-full bg-[#434237] text-white py-3">Back to cart</button>
+      </OrderDialog>}
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         className="absolute left-1/2 top-1/2 w-[min(1000px,96vw)] -translate-x-1/2 -translate-y-1/2 shadow-2xl ring-1 ring-black/10"
@@ -473,7 +506,7 @@ export default function CartModal({ open, onClose }) {
 
                     <div className="mb-1 pl-4 flex items-center justify-between text-[12px] text-gray-600">
                         <span className="font-light">
-                            Max: {formatVND(Math.floor(totalAfterVoucher * 0.5))} (50% of price)
+                            Max: {maxUsablePoints.toLocaleString("en-US")} points ({formatVND(maxUsablePoints)}). Limited by your balance and 50% of the price.
                         </span>
                         <span />
                     </div>
@@ -494,8 +527,9 @@ export default function CartModal({ open, onClose }) {
                             Continue Shopping
                         </NavLink>
                         <button
-                            className="flex-1 rounded-full py-3 text-[15px] font-semibold text-white hover:opacity-95"
-                            style={{ background: darkBtn }}
+                            disabled={totalQty < 1 || submittingPayment}
+                            className="flex-1 rounded-full py-3 text-[15px] font-semibold text-white hover:opacity-95 disabled:bg-[#b8b3a7] disabled:text-[#55534d] disabled:cursor-not-allowed disabled:opacity-60"
+                            style={totalQty > 0 ? { background: darkBtn } : undefined}
                             onClick={handleCheckout}
                         >
                             Check Out
@@ -510,7 +544,7 @@ export default function CartModal({ open, onClose }) {
                 </div>
               </div>
               {/* Payment Methods View - Slides in from right */}
-              <div className={`absolute top-0 left-0 w-full transition-transform duration-500 ease-in-out ${showPaymentModal ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}`}>
+              <div aria-hidden={!showPaymentModal} inert={showPaymentModal ? undefined : ""} className={`absolute top-0 left-0 w-full transition-transform duration-500 ease-in-out ${showPaymentModal ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}`}>
                 <div className="mx-1 p-4 space-y-2">
                   <p className="text-base font-semibold text-[#2f2f2f] mb-2">Select Payment Method</p>
                     
@@ -561,9 +595,9 @@ export default function CartModal({ open, onClose }) {
                     </button>
                     <button
                       onClick={handlePaymentSubmit}
-                      disabled={!["COD", "VNPAY"].includes(selectedPaymentMethod) || submittingPayment}
+                      disabled={totalQty < 1 || !["COD", "VNPAY"].includes(selectedPaymentMethod) || submittingPayment}
                       className="flex-1 rounded-full py-3 text-[14px] font-semibold text-white hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                      style={{ background: darkBtn }}
+                      style={totalQty > 0 ? { background: darkBtn } : undefined}
                     >
                       {submittingPayment ? "Submitting…" : selectedPaymentMethod === "COD" ? "Place order" : "Continue"}
                     </button>
