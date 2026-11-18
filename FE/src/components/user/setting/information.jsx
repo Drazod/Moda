@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import axiosInstance from  "../../../configs/axiosInstance";
 import { useAuth } from "../../../context/AuthContext";
 import AvatarUpload from "../AvatarUpload";
@@ -14,7 +14,8 @@ function toDateInputValue(value) {
 export default function InformationForm() {
   const { loading: authLoading } = useAuth(); // optional; ensures token is ready
   const [loading, setLoading] = useState(true);
-  const [member, setMember] = useState(null);
+  const [initialForm, setInitialForm] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [avatarUrl, setAvatarUrl] = useState(null);
 
@@ -41,7 +42,7 @@ export default function InformationForm() {
           birthdate: toDateInputValue(u?.birthdate),
         };
 
-        setMember(u);
+        setInitialForm(normalized);
         setFormData(normalized);
         setAvatarUrl(u?.avatar?.url || null);
       } catch (e) {
@@ -55,7 +56,7 @@ export default function InformationForm() {
     })();
   }, [authLoading]);
 
-  const initialForm = useMemo(() => formData, [member]); // for manual reset
+  const canSave = Boolean(initialForm) && !saving && [formData.name, formData.phone, formData.address].every(value => value?.trim());
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -64,16 +65,14 @@ export default function InformationForm() {
 
   const handleAvatarUpdate = (newAvatarUrl) => {
     setAvatarUrl(newAvatarUrl);
-    // Also update the member state if needed
-    setMember(prev => ({
-      ...prev,
-      avatar: { url: newAvatarUrl }
-    }));
+
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!canSave) return;
     setSubmitError(null);
+    setSaving(true);
 
     // Build payload; align keys with backend (using `phone`, not `phone_number`)
     const payload = {
@@ -85,24 +84,29 @@ export default function InformationForm() {
     try {
     // Consistent POST usage: assign response, destructure data, use message
     const { data } = await axiosInstance.post("/user/update", payload);
+    setInitialForm({ ...formData, ...payload });
+    setFormData(previous => ({ ...previous, ...payload }));
     alert(data?.message || "Profile updated successfully!");
     } catch (e) {
       console.error("Error updating profile:", e);
       setSubmitError(
         e?.response?.data?.message || e?.message || "Failed to update profile."
       );
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleReset = () => {
     // Reset controlled state (button type="reset" doesn't update React state)
-    setFormData(initialForm);
+    if (initialForm) setFormData(initialForm);
+    setSubmitError(null);
   };
 
   if (authLoading || loading) return <div>Loading...</div>;
 
   return (
-    <div className="w-3/4 p-6">
+    <div className="settings-panel">
       <h2 className="text-3xl font-semibold mb-8">Account Details</h2>
 
       {/* Avatar Upload */}
@@ -133,9 +137,11 @@ export default function InformationForm() {
 
         {/* Name */}
         <div>
-          <label className="block text-black font-bold">Name</label>
+          <label htmlFor="settings-name" className="block text-black font-bold">Name</label>
           <input
             type="text"
+            id="settings-name"
+            required
             name="name"
             value={formData.name || ""}
             onChange={handleInputChange}
@@ -145,9 +151,11 @@ export default function InformationForm() {
 
         {/* Phone */}
         <div>
-          <label className="block text-black font-bold">Phone</label>
+          <label htmlFor="settings-phone" className="block text-black font-bold">Phone</label>
           <input
             type="tel"
+            id="settings-phone"
+            required
             name="phone"
             value={formData.phone || ""}
             onChange={handleInputChange}
@@ -158,9 +166,11 @@ export default function InformationForm() {
 
         {/* Address */}
         <div>
-          <label className="block text-black font-bold">Address</label>
+          <label htmlFor="settings-address" className="block text-black font-bold">Address</label>
           <input
             type="text"
+            id="settings-address"
+            required
             name="address"
             value={formData.address || ""}
             onChange={handleInputChange}
@@ -169,19 +179,21 @@ export default function InformationForm() {
         </div>
 
         {/* Save and Reset */}
-        <div className="flex space-x-24">
+        <div className="settings-actions">
           <button
             type="button"
             onClick={handleReset}
-            className="w-60 mt-4 bg-red-600 hover:bg-red-700 rounded-md px-6 py-2 text-white"
+            disabled={saving}
+            className="settings-reset"
           >
             Reset
           </button>
           <button
             type="submit"
-            className="w-60 mt-4 bg-gray-600 hover:bg-gray-700 rounded-md px-6 py-2 text-white"
+            disabled={!canSave}
+            className="settings-save"
           >
-            Save
+            {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </form>

@@ -222,6 +222,44 @@ input:-webkit-autofill:focus {
 .history-order-grid { display: grid; grid-template-columns: 90px minmax(220px, 1fr) 190px 130px 190px; gap: 20px; align-items: center; min-width: 960px; padding-left: 24px; padding-right: 24px; }
 @media (max-height: 800px) { .profile-dashboard { gap: 16px; } .profile-page { padding-top: 16px; padding-bottom: 16px; } .profile-card-body .mt-4 { margin-top: 10px; } .profile-card-body .mt-6 { margin-top: 10px; } .profile-card-body .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; } .profile-card-body .pt-4 { padding-top: 8px; } }
 
+/* Settings: navigation typography +30%, content typography +40%. */
+.settings-page { height: 100dvh; padding-top: 24px; padding-bottom: 24px; padding-right: 16px; }
+.settings-card { position: relative; z-index: 10; display: flex; min-width: 0; height: 100%; background: #bfaf92; color: #171812; border-radius: 24px; overflow: hidden; }
+.settings-navigation { flex: 0 0 27%; min-width: 280px; padding: 24px; font-size: 20.8px; }
+.settings-navigation h1 { display: flex; align-items: center; gap: 12px; font-size: 39px; font-weight: 600; margin-bottom: 28px; }
+.settings-navigation nav button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px; margin-bottom: 12px; border-radius: 10px; text-align: left; }
+.settings-navigation nav svg { flex-shrink: 0; }
+.settings-navigation nav button:hover { background: #e4dac7; }
+.settings-navigation nav button.active { background: #f8f4ec; font-weight: 600; }
+.settings-content { flex: 1; min-width: 0; overflow-y: auto; padding: 24px; font-size: 22.4px; }
+.settings-panel { width: 100%; max-width: 1200px; }
+.settings-panel h2 { font-size: 42px; }
+.settings-panel .text-sm { font-size: 19.6px; }
+.settings-panel .text-xs { font-size: 16.8px; }
+.settings-panel input { width: min(100%, 900px); color: #353a35; border-bottom-color: #827c6c; }
+.settings-panel input:focus { border-bottom-color: #514787; outline: 2px solid #51478755; outline-offset: 2px; }
+.settings-actions { display: flex; gap: 32px; flex-wrap: wrap; padding-top: 16px; }
+.settings-save, .settings-reset { min-width: 240px; max-width: 100%; padding: 12px 24px; border-radius: 8px; color: #fff; font-weight: 600; }
+.settings-save { background: #345a46; }
+.settings-save:hover:not(:disabled) { background: #284736; }
+.settings-reset { background: #823e3e; }
+.settings-reset:hover:not(:disabled) { background: #6c3030; }
+.settings-save:disabled, .settings-reset:disabled { background: #81847b; color: #f4f2ec; cursor: not-allowed; }
+.settings-page button:focus-visible, .settings-page select:focus-visible { outline: 3px solid #514787; outline-offset: 3px; }
+.settings-faq .faq-question { background: #434438; color: #faf5e9; gap: 20px; }
+.settings-faq .faq-question:hover { background: #535447; }
+.settings-faq .faq-answer { background: #f0e7d7; color: #34362e; border-top: 1px solid #a79a80; line-height: 1.6; }
+.regional-options { display: grid; gap: 20px; }
+.regional-options section { background: #e4dac7; border-radius: 14px; padding: 22px; }
+.regional-options h3 { display: flex; align-items: center; gap: 12px; font-weight: 600; margin-bottom: 16px; }
+.regional-options label { display: block; margin-bottom: 8px; }
+.regional-options select { background: #faf5eb; border: 1px solid #a49984; border-radius: 8px; padding: 10px 14px; width: min(100%, 560px); }
+.regional-options p { margin-top: 12px; font-size: 19.6px; color: #55594f; }
+.regional-options dl > div { display: flex; gap: 24px; justify-content: space-between; margin-top: 8px; flex-wrap: wrap; }
+.regional-options dd { font-weight: 600; }
+@media (max-width: 1000px) { .settings-navigation { min-width: 230px; padding: 18px; } .settings-content { padding: 20px; } }
+@media (max-width: 700px) { .settings-card { flex-direction: column; overflow-y: auto; } .settings-navigation { flex-basis: auto; min-width: 0; } .settings-navigation nav { display: grid; grid-template-columns: 1fr 1fr; } .settings-navigation nav button { padding: 10px; font-size: 18px; } .settings-navigation h1 { font-size: 32px; margin-bottom: 16px; } .settings-content { flex: none; overflow: visible; font-size: 20px; } .settings-panel h2 { font-size: 32px; } }
+
 /* Fit the profile summary inside the 40% top row without a page scrollbar. */
 .profile-card-body { padding: 12px 18px; }
 .profile-card-body img { width: 52px; height: 52px; }
@@ -231,6 +269,7 @@ input:-webkit-autofill:focus {
 .profile-card-body .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 4px; }
 .profile-card > button { flex-shrink: 0; height: 44px; }
 .transaction-content { zoom: 1.2; }
+.regional-options time { font-variant-numeric: tabular-nums; }
 
 /* Keep transaction page chrome fixed; scroll only its history panel. */
 .transaction-page { height: 100dvh; min-height: 0; overflow: hidden; }

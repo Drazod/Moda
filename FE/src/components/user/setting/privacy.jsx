@@ -13,6 +13,8 @@ export default function PrivacyForm() {
   const [error, setError] = useState(null);
   const [ok, setOk] = useState(null);
 
+  const canSubmit = !saving && Object.values(formData).every(value => value.trim());
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((s) => ({ ...s, [name]: value }));
@@ -22,6 +24,7 @@ export default function PrivacyForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!canSubmit) return;
     setError(null);
     setOk(null);
 
@@ -83,7 +86,7 @@ export default function PrivacyForm() {
   if (authLoading) return <div>Loading...</div>;
 
   return (
-    <div className="w-3/4 p-6">
+    <div className="settings-panel">
       <h2 className="text-3xl font-semibold mb-8">Change Password</h2>
 
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -91,9 +94,11 @@ export default function PrivacyForm() {
         {ok && <div className="text-green-600 text-sm">{ok}</div>}
 
         <div>
-          <label className="block text-black font-bold">Current Password</label>
+          <label htmlFor="settings-currentPassword" className="block text-black font-bold">Current Password</label>
           <input
             type="password"
+            id="settings-currentPassword"
+            required
             name="currentPassword"
             value={formData.currentPassword}
             onChange={handleInputChange}
@@ -103,9 +108,11 @@ export default function PrivacyForm() {
         </div>
 
         <div>
-          <label className="block text-black font-bold">New Password</label>
+          <label htmlFor="settings-newPassword" className="block text-black font-bold">New Password</label>
           <input
             type="password"
+            id="settings-newPassword"
+            required
             name="newPassword"
             value={formData.newPassword}
             onChange={handleInputChange}
@@ -115,9 +122,11 @@ export default function PrivacyForm() {
         </div>
 
         <div>
-          <label className="block text-black font-bold">Confirm Password</label>
+          <label htmlFor="settings-confirmPassword" className="block text-black font-bold">Confirm Password</label>
           <input
             type="password"
+            id="settings-confirmPassword"
+            required
             name="confirmPassword"
             value={formData.confirmPassword}
             onChange={handleInputChange}
@@ -129,8 +138,8 @@ export default function PrivacyForm() {
         <div className="flex">
           <button
             type="submit"
-            disabled={saving}
-            className="w-60 mt-10 bg-gray-600 hover:bg-gray-700 rounded-md px-6 py-2 text-white disabled:opacity-60"
+            disabled={!canSubmit}
+            className="settings-save mt-10"
           >
             {saving ? "Updating..." : "Change Password"}
           </button>
