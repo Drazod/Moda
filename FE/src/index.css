@@ -278,3 +278,5 @@ input:-webkit-autofill:focus {
 .transaction-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .transaction-scroll > .history-order-grid { position: sticky; top: 0; z-index: 1; }
 .order-text-scale .current-item-row.text-sm { font-size: 18.48px; }
+
+.profile-load-warning { font-size: 14px; color: #713c32; }

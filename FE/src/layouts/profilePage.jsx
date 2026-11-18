@@ -12,7 +12,9 @@ import { useNavigate } from "react-router-dom";
 
 export default function ProfilePage() {
   const { user, logout } = useAuth();
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState(user);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [transactions, setTransactions] = useState([]);
   useEffect(() => {
     const fetchTransactions = async () => {
@@ -26,7 +28,7 @@ export default function ProfilePage() {
       }
     };
     fetchTransactions();
-  }, []);
+  }, [retry]);
   const navigate = useNavigate();
   const handleLogout = async () => {
     await logout();
@@ -40,12 +42,14 @@ export default function ProfilePage() {
         // accept several response shapes: {success,data}, {user}, or the user itself
         const u = data?.data ?? data?.user ?? data;
         setProfile(u);
+        setLoadError(false);
       } catch (error) {
+        setLoadError(true);
         console.error("Failed to fetch users:", error);
       }
     };
     fetchData();
-  }, []);
+  }, [retry]);
   const points = Math.max(0, profile?.points || 0);
   const tier = points >= 1000 ? { name: 'Gold', floor: 1000, next: null }
     : points >= 500 ? { name: 'Silver', floor: 500, next: 1000, nextName: 'Gold' }
@@ -63,6 +67,7 @@ export default function ProfilePage() {
         {/* Profile Card */}
         <section className="profile-card z-10 bg-[#BFAF92] rounded-2xl shadow flex flex-col justify-between min-h-0">
           <div className="profile-card-body">
+            {loadError && <p role="status" className="profile-load-warning">Profile could not be refreshed. Showing saved information. <button type="button" onClick={() => setRetry(value => value + 1)} className="underline">Retry</button></p>}
             <div className="flex items-center">
               <img
                 src={profile?.avatar?.url || "https://via.placeholder.com/120"}

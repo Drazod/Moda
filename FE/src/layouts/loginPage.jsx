@@ -17,7 +17,7 @@ const isAdminUser = (profile) =>
   profile?.roles?.includes?.('HOST');
 
 export default function LogInPage() {
-  const [submitError, setSubmitError] = useState(null);
+  const [submitError, setSubmitError] = useState(() => sessionStorage.getItem("moda_session_expired") ? "Your session has expired. Please sign in again." : null);
   const { login, user } = useAuth();
 
 const navigate = useNavigate();
