@@ -187,3 +187,55 @@ input:-webkit-autofill:focus {
 .animate-scroll-down-slow:hover {
   animation-play-state: paused;
 }
+
+/* Order pages: enlarge typography by 20% without scaling controls or geometry. */
+.order-text-scale { font-size: 19.2px; line-height: 1.5; }
+.order-text-scale .text-xs { font-size: 14.4px; }
+.order-text-scale .text-sm { font-size: 16.8px; }
+.order-text-scale .text-base { font-size: 19.2px; }
+.order-text-scale .text-lg { font-size: 21.6px; }
+.order-text-scale .text-xl { font-size: 24px; }
+.order-text-scale .text-2xl { font-size: 28.8px; }
+
+/* Shared fixed account rail: 60% of the former 1/12 viewport width. */
+.account-shell { --rail-width: max(64px, 5vw); padding-left: calc(var(--rail-width) + 32px); }
+.account-rail { position: fixed; left: 16px; top: 24px; bottom: 24px; width: max(64px, 5vw); background: #bfaf92; border-radius: 24px; display: flex; flex-direction: column; align-items: center; z-index: 40; }
+.account-brand { width: 100%; text-align: center; padding: 24px 2px; color: #514787; font-family: "Dancing Script", cursive; font-size: 26px; font-weight: 700; border-bottom: 2px solid #efe5d6; }
+.account-rail nav { width: 100%; display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 5vh, 48px); padding-top: 28px; }
+.account-rail-link { display: grid; place-items: center; border-radius: 14px; width: 48px; height: 48px; transition: background .15s; }
+.account-rail-link svg { stroke-width: 1.7; transition: stroke-width .15s; }
+.account-rail-link:hover svg, .account-rail-link:focus-visible svg { stroke-width: 3; }
+.account-rail-link:hover, .account-rail-link.is-active { background: #efe5d680; }
+.account-home > header { left: calc(max(64px, 5vw) + 32px); right: 0; width: auto; }
+.profile-page { height: 100dvh; min-height: 0; padding-top: 24px; padding-right: 24px; padding-bottom: 24px; overflow: hidden; }
+.profile-dashboard { height: 100%; display: grid; grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; }
+.profile-top-grid, .profile-bottom-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; min-height: 0; }
+.profile-card-body { padding: clamp(12px, 2vh, 24px); min-width: 0; }
+.profile-card-body p { overflow-wrap: anywhere; }
+.profile-card-body .mt-6 { margin-top: 16px; }
+.profile-card-body .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 14px; }
+.dashboard-scroll { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #9b9487 #ffffff40; scrollbar-gutter: stable; }
+.dashboard-scroll::-webkit-scrollbar { width: 8px; }
+.dashboard-scroll::-webkit-scrollbar-track { border-radius: 999px; background: #ffffff40; }
+.dashboard-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: #9b9487; }
+.dashboard-scroll::-webkit-scrollbar-thumb:hover { background: #80796d; }
+.history-order-grid { display: grid; grid-template-columns: 90px minmax(220px, 1fr) 190px 130px 190px; gap: 20px; align-items: center; min-width: 960px; padding-left: 24px; padding-right: 24px; }
+@media (max-height: 800px) { .profile-dashboard { gap: 16px; } .profile-page { padding-top: 16px; padding-bottom: 16px; } .profile-card-body .mt-4 { margin-top: 10px; } .profile-card-body .mt-6 { margin-top: 10px; } .profile-card-body .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; } .profile-card-body .pt-4 { padding-top: 8px; } }
+
+/* Fit the profile summary inside the 40% top row without a page scrollbar. */
+.profile-card-body { padding: 12px 18px; }
+.profile-card-body img { width: 52px; height: 52px; }
+.profile-card-body .mt-4 { margin-top: 6px; }
+.profile-card-body .mt-2 { margin-top: 4px; }
+.profile-card-body .mt-6 { margin-top: 6px; }
+.profile-card-body .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 4px; }
+.profile-card > button { flex-shrink: 0; height: 44px; }
+.transaction-content { zoom: 1.2; }
+
+/* Keep transaction page chrome fixed; scroll only its history panel. */
+.transaction-page { height: 100dvh; min-height: 0; overflow: hidden; }
+.transaction-content { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.transaction-heading { flex-shrink: 0; }
+.transaction-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.transaction-scroll > .history-order-grid { position: sticky; top: 0; z-index: 1; }
+.order-text-scale .current-item-row.text-sm { font-size: 18.48px; }

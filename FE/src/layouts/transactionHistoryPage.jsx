@@ -1,17 +1,18 @@
 import { Link } from "react-router-dom";
 import React, { useEffect, useState } from "react";
+import OrderDialog from "../components/user/orderDialog";
 import Sidebar from "../components/user/sidebar";
 import axiosInstance from '../configs/axiosInstance';
-import { FiExternalLink, FiRefreshCw, FiChevronDown, FiChevronRight, FiMessageSquare } from "react-icons/fi";
+import { FiExternalLink, FiRefreshCw, FiMessageSquare } from "react-icons/fi";
 import RefundModal from "../components/user/refundModal";
 import CommentModal from "../components/user/commentModal";
 
-const ITEM_GRID = "grid grid-cols-[50px_100px_minmax(180px,1fr)_80px_80px_140px_130px] min-w-[860px]";
+const ITEM_GRID = "grid grid-cols-[20px_60px_minmax(180px,1fr)_120px_65px_85px_150px_120px] min-w-[960px]";
 
 export default function TransactionHistoryPage() {
   const [transactions, setTransactions] = useState([]);
   const [groupedTransactions, setGroupedTransactions] = useState([]);
-  const [expandedOrders, setExpandedOrders] = useState(new Set());
+  const [activeOrderId, setActiveOrderId] = useState(null);
   const [page, setPage] = useState(0);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [showCommentModal, setShowCommentModal] = useState(false);
@@ -34,6 +35,9 @@ export default function TransactionHistoryPage() {
             date: transaction.date,
             time: transaction.time,
             totalPrice: transaction.price,
+            pointsUsed: transaction.pointsUsed || 0,
+            method: transaction.method,
+            couponCode: transaction.couponCode,
             canRefundAny: transaction.canRefundAny,
             items: transaction.items.map(item => ({
               ...item,
@@ -71,11 +75,13 @@ export default function TransactionHistoryPage() {
   }, [activeTab]);
 
   const handleRefundRequest = (transaction) => {
+    setActiveOrderId(null);
     setSelectedTransaction(transaction);
     setShowRefundModal(true);
   };
 
   const handleCommentRequest = (transaction) => {
+    setActiveOrderId(null);
     setSelectedTransaction(transaction);
     setShowCommentModal(true);
   };
@@ -108,18 +114,6 @@ export default function TransactionHistoryPage() {
     }
   };
 
-  const toggleOrderExpansion = (orderId) => {
-    setExpandedOrders(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(orderId)) {
-        newSet.delete(orderId);
-      } else {
-        newSet.add(orderId);
-      }
-      return newSet;
-    });
-  };
-
   const onRefundSubmit = async (refundData) => {
     try {
       await axiosInstance.post('/refund/request', refundData);
@@ -133,6 +127,9 @@ export default function TransactionHistoryPage() {
           date: transaction.date,
           time: transaction.time,
           totalPrice: transaction.price,
+            pointsUsed: transaction.pointsUsed || 0,
+            method: transaction.method,
+            couponCode: transaction.couponCode,
           canRefundAny: transaction.canRefundAny,
           items: transaction.items.map(item => ({
             ...item,
@@ -155,10 +152,10 @@ export default function TransactionHistoryPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#e6dac4] font-Jsans">
+    <div className="account-shell transaction-page flex bg-[#e6dac4] font-Jsans order-text-scale">
       <Sidebar />
-      <div className="flex-1 p-8">
-        <div className="flex items-center justify-between mb-6">
+      <div className="transaction-content flex-1 min-w-0 py-6 pr-6">
+        <div className="transaction-heading flex items-center justify-between mb-6">
           <h2 className="text-2xl font-semibold">Transaction History</h2>
           
           {/* Tab Navigation */}
@@ -185,22 +182,21 @@ export default function TransactionHistoryPage() {
             </button>
           </div>
         </div>
-        <div className="bg-[#BFAF92] rounded-2xl shadow p-0 overflow-x-auto">
+        <div className="transaction-scroll dashboard-scroll bg-[#BFAF92] rounded-2xl shadow p-0">
           {/* Orders Tab */}
           {activeTab === 'orders' && (
             <>
               {/* Orders Header */}
-              <div className="rounded-t-2xl bg-[#23211A] flex items-center " style={{height:'48px'}}>
-                <div className="w-[50px] text-white font-semibold text-lg"></div>
-                <div className="w-[100px] text-white font-semibold text-lg">Order</div>
-                <div className="flex-1 text-white font-semibold text-lg">Items Summary</div>
-                <div className="w-[120px] text-white font-semibold text-lg">Total Price</div>
-                <div className="w-[100px] text-white font-semibold text-lg">Status</div>
-                <div className="w-[100px] text-white font-semibold text-lg">Date</div>
+              <div className="history-order-grid rounded-t-2xl bg-[#23211A] " style={{minHeight:'58px'}}>
+                <div className="text-white font-semibold text-lg">Order</div>
+                <div className="text-white font-semibold text-lg">Items Summary</div>
+                <div className="text-white font-semibold text-lg">Total Price</div>
+                <div className="text-white font-semibold text-lg">Status</div>
+                <div className="text-white font-semibold text-lg">Date</div>
               </div>
           <div className="">
             {pagedTransactions.map((order, idx) => {
-              const isExpanded = expandedOrders.has(order.orderId);
+              const isExpanded = activeOrderId === order.orderId;
               const itemCount = order.items.length;
               const itemsSummary = order.items.map(item => item.clothesName).join(', ');
               const truncatedSummary = itemsSummary.length > 50 ? itemsSummary.substring(0, 50) + '...' : itemsSummary;
@@ -208,27 +204,22 @@ export default function TransactionHistoryPage() {
               return (
                 <div key={order.orderId || idx} className="border-b border-[#e6dac4]">
                   {/* Order Summary Row */}
-                  <div className="flex items-center py-3 hover:bg-[#f5f1e8] transition">
-                    <div className="w-[50px] flex justify-center">
-                      <button
-                        onClick={() => toggleOrderExpansion(order.orderId)}
-                        className="text-[#434237] hover:text-[#2f2e25] transition-colors"
-                        title={isExpanded ? 'Collapse items' : 'Expand items'}
-                      >
-                        {isExpanded ? <FiChevronDown size={18} /> : <FiChevronRight size={18} />}
-                      </button>
-                    </div>
-                    <div className="w-[100px] font-semibold text-base text-[#434237]">
+                  <div role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`View Order ${order.orderId}`}
+                    onClick={() => setActiveOrderId(order.orderId)}
+                    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveOrderId(order.orderId); } }}
+                    className="history-order-grid py-4 hover:bg-[#f5f1e8] transition cursor-pointer focus-visible:outline focus-visible:outline-2">
+                    <div className="font-semibold text-base text-[#434237]">
                       {order.orderId}
                     </div>
-                    <div className="flex-1 text-base text-[#434237]">
+                    <div className="text-base text-[#434237]">
                       <div className="font-medium">{truncatedSummary}</div>
                       <div className="text-xs text-gray-600">{itemCount} item{itemCount > 1 ? 's' : ''}</div>
                     </div>
-                    <div className="w-[120px] font-bold text-base text-[#434237]">
+                    <div className="font-bold text-base text-[#434237] whitespace-nowrap">
                       {order.totalPrice}
+                      {order.pointsUsed > 0 && <div className="text-xs font-medium mt-1">Points used: {order.pointsUsed.toLocaleString("en-US")}</div>}
                     </div>
-                    <div className="w-[100px] text-base">
+                    <div className="text-base">
                       <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                         order.items.every(item => item.state === 'COMPLETE') ? 'bg-green-100 text-green-800' :
                         order.items.some(item => item.state === 'SHIPPING') ? 'bg-blue-100 text-blue-800' :
@@ -240,7 +231,7 @@ export default function TransactionHistoryPage() {
                          order.items.some(item => item.state === 'ORDERED') ? 'ORDERED' : 'PENDING'}
                       </span>
                     </div>
-                    <div className="w-[100px] text-base text-[#434237]">
+                    <div className="text-base text-[#434237]">
                       <div className="text-sm">{order.date}</div>
                       <div className="text-xs text-gray-600">{order.time}</div>
                     </div>
@@ -248,11 +239,20 @@ export default function TransactionHistoryPage() {
 
                   {/* Expanded Items */}
                   {isExpanded && (
-                    <div className="bg-[#f9f7f1] px-6 py-2 overflow-x-auto">
-                      <div className={`${ITEM_GRID} text-[13.8px] font-bold text-[#434237] mb-2`}>
+                    <OrderDialog title={`Order ${order.orderId}`} onClose={() => setActiveOrderId(null)}>
+                      <div className="mb-5 space-y-1">
+                        <p>{order.date} · {order.time}</p>
+                        <p>Payment method: <strong>{order.method?.toLowerCase() === 'vnpay' ? 'VNPay' : order.method || 'Unavailable'}</strong></p>
+                        <p>Total Price: <strong>{order.totalPrice}</strong></p>
+                        {order.pointsUsed > 0 && <p>Points used: <strong>{order.pointsUsed.toLocaleString('en-US')}</strong></p>}
+                        {order.couponCode && <p>Voucher: {order.couponCode}</p>}
+                      </div>
+                    <div className="bg-[#f9f7f1] px-3 py-2 overflow-x-auto rounded-lg">
+                      <div className={`${ITEM_GRID} text-[16.56px] font-bold text-[#434237] mb-2`}>
                         <div className=""></div>
                         <div className="">Item</div>
                         <div className="min-w-0">Details</div>
+                        <div className="text-center">Order Status</div>
                         <div className="text-center">Qty</div>
                         <div className="text-center">Refunded</div>
                         <div className="text-right pr-4">Unit Price</div>
@@ -260,18 +260,21 @@ export default function TransactionHistoryPage() {
                       </div>
                       {order.items.map((item, itemIdx) => {
                         const quantity = item.originalQuantity || item.quantity || 0;
-                        const availableForRefund = item.availableForRefund || (quantity - (item.refundedQuantity || 0));
-                        const canRefund = item.canRefund || (availableForRefund > 0 && item.state === 'COMPLETE');
+                        const availableForRefund = item.availableForRefund ?? (quantity - (item.refundedQuantity || 0));
+                        const canRefund = item.canRefund ?? (availableForRefund > 0 && item.state === 'COMPLETE');
                         
                         return (
                           <div key={item.id || itemIdx} className={`${ITEM_GRID} items-center py-2 text-sm`}>
                             <div className=""></div>
                             <div className="text-[#434237]">#{itemIdx + 1}</div>
                             <div className="min-w-0 pr-4 text-[#434237]">
-                              <div className="font-medium">{item.clothesName || item.itemName || item.clothes?.name}</div>
+                              <div className="font-medium text-[#514787]">{item.clothesName || item.itemName || item.clothes?.name}</div>
                               {item.size && <div className="text-xs text-gray-600">Size: {item.size}</div>}
+                              {item.deliveryType && <div className="text-xs text-gray-600">{item.deliveryType === 'PICKUP' ? 'Store pickup' : 'Ship to home'}</div>}
+                              {item.deliveryAddress && <div className="text-xs text-gray-600">{item.deliveryAddress}</div>}
                               {item.color && <div className="text-xs text-gray-600">Color: {item.color}</div>}
                             </div>
+                            <div className="text-center text-[#434237]">{item.state || "Unknown"}</div>
                             <div className="text-center text-[#434237]">
                               {quantity}
                             </div>
@@ -294,8 +297,9 @@ export default function TransactionHistoryPage() {
                               {item.state === 'COMPLETE' && (
                                 <button 
                                   onClick={() => handleCommentRequest(item)}
-                                  className="hover:text-[#434237] text-green-600"
-                                  aria-label="Leave a review" title="Leave a review"
+                                  disabled={item.hasCommented || item.canComment === false}
+                                  className="hover:text-[#434237] text-green-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                                  aria-label="Leave a review" title={item.hasCommented ? "Review already submitted" : "Leave a review"}
                                 >
                                   <FiMessageSquare size={16} />
                                 </button>
@@ -308,6 +312,7 @@ export default function TransactionHistoryPage() {
                         );
                       })}
                     </div>
+                    </OrderDialog>
                   )}
                 </div>
               );
@@ -336,7 +341,7 @@ export default function TransactionHistoryPage() {
           {activeTab === 'refunds' && (
             <>
               {/* Refunds Header */}
-              <div className="rounded-t-2xl bg-[#23211A] flex items-center px-6" style={{height:'48px'}}>
+              <div className="rounded-t-2xl bg-[#23211A] flex items-center px-6" style={{minHeight:'58px'}}>
                 <div className="w-[120px] text-white font-semibold text-lg">Refund ID</div>
                 <div className="flex-1 text-white font-semibold text-lg">Item</div>
                 <div className="w-[100px] text-white font-semibold text-lg">Quantity</div>

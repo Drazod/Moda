@@ -26,6 +26,15 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
             },
         });
 
+        const spent = await prisma.pointHistory.findMany({
+            where: { userId, type: 'SPENT_PURCHASE', transactionId: { in: transactions.map(t => t.id) } },
+            select: { transactionId: true, points: true },
+        });
+        const pointsByOrder = new Map<number, number>();
+        for (const entry of spent) if (entry.transactionId !== null) {
+            pointsByOrder.set(entry.transactionId, (pointsByOrder.get(entry.transactionId) || 0) + Math.max(0, -entry.points));
+        }
+
         // Helper to format date and time
         function formatDateTime(date: Date) {
             const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -92,7 +101,9 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
                     refundStatus: refundStatus,
                     latestRefundReason: latestRefund?.reason || null,
                     latestRefundAdminNote: latestRefund?.adminNote || null,
-                    state: itemState, // Add state for each transaction detail
+                    state: itemState, // Existing Admin delivery state; do not reinterpret as payment status
+                    deliveryType: td.shipping?.type || null,
+                    deliveryAddress: td.shipping?.address || null,
                     hasCommented: hasCommented,
                     canComment: canComment,
                     userComment: userComment ? {
@@ -119,6 +130,9 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
                 date,
                 time,
                 price: formatPrice(t.amount),
+                pointsUsed: pointsByOrder.get(t.id) || 0,
+                method: t.method,
+                couponCode: t.couponCode,
                 canRefundAny: items.some(item => item.canRefund),
                 canCommentAny: items.some(item => item.canComment),
                 hasCommentedAny: items.some(item => item.hasCommented)

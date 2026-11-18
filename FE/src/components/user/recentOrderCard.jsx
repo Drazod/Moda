@@ -1,55 +1,26 @@
-import React, { useState } from "react";
+import React from "react";
 
 export default function RecentOrdersCard({ orders = [] }) {
-  const PAGE_SIZE = 4;
-  const [page, setPage] = useState(1);
-  const totalPages = Math.ceil(orders.length / PAGE_SIZE);
-  const paginatedOrders = orders.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
   return (
-    <section className="col-span-1 z-10">
-     {/* Header above card */}
-      <div className="flex items-center justify-between px-1 md:px-2 mb-2">
-        <h3 className="text-lg font-semibold">Recently order</h3>
-        <a href="/transactions" className="text-sm font-medium text-[#7f76c2]">show full</a>
+    <section className="z-10 flex flex-col min-w-0 min-h-0">
+      <div className="flex items-center justify-between px-2 mb-2">
+        <h3 className="text-lg font-normal">RECENTLY ORDER STATUS</h3>
+        <a href="/transactions" className="text-sm font-medium underline text-[#514787]">Show Full</a>
       </div>
-
-      {/* Card box */}
-      <section
-        className="rounded-2xl shadow "
-        style={{ background: "#BFAF92" }}
-      >
-        <div className="px-5 pb-5 pt-3">
-          <div className="grid grid-cols-[1fr_1fr_1fr] gap-y-3 text-base text-[#1D1A05]">
-            <span className="font-semibold">Order Id</span>
-            <span className="font-semibold">Date</span>
-            <span className="font-semibold">Price</span>
-
-            {paginatedOrders.map((o) => (
-              <React.Fragment key={o.id}>
-                <span className="text-[#7f76c2]">{o.id}</span>
-                <span className="text-[#2f2f2f]/80">{o.date}</span>
-                <span className="text-[#2f2f2f]/80">{o.price}</span>
-              </React.Fragment>
-            ))}
-          </div>
+      <div className="rounded-2xl shadow bg-[#BFAF92] flex-1 min-h-0 overflow-hidden flex flex-col">
+        <div className="dashboard-scroll flex-1 min-h-0">
+          <table className="w-full text-base text-[#1D1A05] text-left border-separate border-spacing-0 table-fixed">
+            <colgroup><col className="w-[24%]"/><col className="w-[27%]"/><col className="w-[49%]"/></colgroup>
+            <thead className="sticky top-0 z-10"><tr>{['Order Id', 'Date', 'Price'].map(label => <th key={label} className="bg-[#a99a80] text-[#23211a] py-3 px-4 border-b border-[#e6dac4]">{label}</th>)}</tr></thead>
+            <tbody>{orders.map(order => <tr key={order.id} className="[&:last-child>td]:border-b-0">
+              <td className="py-3 px-4 border-b border-white/40"><a href="/transactions" className="underline text-[#514787]">{order.id}</a></td>
+              <td className="py-3 px-4 border-b border-white/40 font-bold whitespace-nowrap">{order.date}</td>
+              <td className="py-3 px-4 border-b border-white/40 font-bold whitespace-nowrap">{order.price}</td>
+            </tr>)}</tbody>
+          </table>
+          {!orders.length && <p className="p-4">No orders yet.</p>}
         </div>
-        {/* Dot-style pagination controls */}
-        {totalPages > 1 && (
-          <div className="flex justify-center items-center gap-4 pb-3">
-            {[...Array(totalPages)].map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setPage(i + 1)}
-                className={`w-2 h-2 rounded-full focus:outline-none transition-all duration-150 ${page === i + 1 ? ' bg-white shadow' : 'bg-white/60'} flex items-center justify-center`}
-                aria-label={`Go to page ${i + 1}`}
-              >
-                {/* Empty for dot, border for active */}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+      </div>
     </section>
   );
 }
