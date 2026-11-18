@@ -10,7 +10,7 @@ export default function OrderStatusCard({ items = [] }) {
         {items.map(item => <button key={item.transactionDetailId} onClick={() => setSelected(item)}
           className="current-item-row w-full rounded-xl border border-black/10 bg-white/40 p-4 grid grid-cols-[60px_minmax(0,1fr)_90px_140px] max-sm:grid-cols-2 items-center gap-3 text-left text-sm hover:bg-white/65 focus-visible:outline focus-visible:outline-2"
           aria-label={`View status for Order ${item.id}, ${item.item}`}>
-          <strong>{item.id}</strong><span>{item.item} x{item.quantity}</span><span>{item.date}</span><span className="font-semibold">{item.price}</span>
+          <strong className="current-item-id">{item.id}</strong><span className="current-item-name">{item.item} x{item.quantity}</span><span className="current-item-date">{item.date}</span><span className="current-item-price font-semibold">{item.price}</span>
         </button>)}
         {!items.length && <p>No orders yet.</p>}
       </div>
