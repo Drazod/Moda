@@ -203,6 +203,9 @@ export const placeOrder = async (req: Request, res: Response) => {
           remaining -= quantity;
         }
       }
+      await tx.notice.create({ data: { title: 'Your order has been placed', subtitle: `Order #${transaction.id}`,
+        content: 'Your COD order was confirmed. Payment is due on receipt.',
+        pages: ['profile'], state: true, userId } });
       // COD is unpaid: do not award points or mark items as owned/received here.
       return { id: transaction.id, amount: transaction.amount, method: 'COD', state: State.ORDERED };
     }, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 15000 });

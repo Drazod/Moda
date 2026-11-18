@@ -15,6 +15,7 @@ const NotificationCard = ({ userId, page }) => {
     const [notices, setNotices] = useState([]);
 
     useEffect(() => {
+        if (!userId) return;
         const params = {};
         if (userId) params.userId = userId;
         if (page) params.page = page;
@@ -29,10 +30,10 @@ const NotificationCard = ({ userId, page }) => {
             transports: ["websocket"],
         });
         socket.on("new-notice", (notice) => {
-            // Show if for this user OR for this page
+            // A user-specific notice must match both the recipient and this page.
             const isForUser = !notice.userId || String(notice.userId) === String(userId);
             const isForPage = Array.isArray(notice.pages) && notice.pages.includes(page);
-            if (isForUser || isForPage) {
+            if (isForUser && isForPage) {
                 setNotices((prev) => [notice, ...prev]);
             }
         });
@@ -44,9 +45,9 @@ const NotificationCard = ({ userId, page }) => {
     }, [userId, page]);
 
     return (
-        <section className="col-span-2 bg-[#BFAF92] rounded-2xl p-6 shadow-md z-10">
-            <h2 className="text-lg font-semibold mb-4">Notification</h2>
-            <div className="space-y-6 text-base text-[#1D1A05] max-h-[400px] overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-gray-100/50 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300/60 dark:[&::-webkit-scrollbar-track]:bg-neutral-700/50 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-500/60">
+        <section className="notification-panel flex flex-col min-w-0 min-h-0 z-10">
+            <h2 className="text-lg font-normal mb-2 px-2">NOTIFICATION</h2>
+            <div className="dashboard-scroll flex-1 min-h-0 bg-[#BFAF92] rounded-2xl p-5 shadow-md space-y-6 text-base text-[#1D1A05]">
                 {notices.length === 0 ? (
                     <div className="text-sm text-gray-500">No notifications yet.</div>
                 ) : (
@@ -55,10 +56,12 @@ const NotificationCard = ({ userId, page }) => {
                             <div>
                                 <p className="font-semibold">{notice.title}</p>
                                 {notice.subtitle && (
-                                    <p className="text-sm text-[#696F8C]">| {notice.subtitle}</p>
+                                    <p className="text-sm text-[#514787]">| {notice.subtitle}</p>
                                 )}
                                 <p className="mt-1 text-sm">
-                                    <span dangerouslySetInnerHTML={{ __html: notice.content }} />
+                                    <span dangerouslySetInnerHTML={{ __html: notice.content.replace(/ Order #\d+\.?$/, '').replace(/\s*Payment is due on receipt\./, '').replace('Your COD order was confirmed.', 'COD method order was confirmed.').replace('Your VNPay sandbox payment was confirmed.', 'VNPay payment was confirmed.') }} />
+                                    {notice.transactionCode && <span className="text-[#696F8C] italic ml-2 break-all">(Transaction code: {notice.transactionCode})</span>}
+                                    {notice.content.includes('Payment is due on receipt.') && <span className="text-[#696F8C] ml-2">(Payment is due on receipt.)</span>}
                                 </p>
                                 <p className="text-[#696F8C] text-xs">{notice.createdAt ? new Date(notice.createdAt).toLocaleString() : ""}</p>
                             </div>

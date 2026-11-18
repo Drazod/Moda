@@ -119,7 +119,7 @@ export async function settle(params: Record<string, string>, source = 'IPN') {
       }
       await addPointsFromPaymentTx(tx, { userId: current.userId, transactionId: order.id, amountPaid: amount });
       await tx.notice.create({ data: { title: 'Your order has been placed', subtitle: `Order #${order.id}`,
-        content: 'Your VNPay sandbox payment was confirmed.', pages: ['profile'], state: true, userId: current.userId } });
+        content: `Your VNPay sandbox payment was confirmed. Order #${order.id}.`, pages: ['profile'], state: true, userId: current.userId } });
       await tx.vnpayPayment.update({ where: { txnRef: current.txnRef }, data: { ...receipt, status: 'SUCCEEDED', transactionId: order.id, reviewReason: null } });
       return { RspCode: '00', Message: 'Confirm Success' };
     }, { isolationLevel: 'Serializable', timeout: 20000, maxWait: 5000 });

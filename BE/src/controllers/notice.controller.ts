@@ -42,7 +42,21 @@ export const getNotices = async (req: Request, res: Response) => {
       where,
       orderBy: { createdAt: 'desc' }
     });
-    res.json(notices);
+    // Merchant transaction code (Mã GD) is vnp_TransactionNo; invoice reference is separate.
+    const orderIds = notices.filter(n => n.userId === userId)
+      .map(n => /^Order #(\d+)$/.exec(n.subtitle || '')?.[1]).filter(Boolean).map(Number);
+    const payments = userId && orderIds.length ? await prisma.vnpayPayment.findMany({
+      where: { userId, transactionId: { in: orderIds }, status: 'SUCCEEDED' },
+      select: { transactionId: true, txnRef: true, gatewayTransactionNo: true },
+    }) : [];
+    const invoiceByOrder = new Map(payments.map(p => [p.transactionId, p.txnRef]));
+    const transactionByOrder = new Map(payments.map(p => [p.transactionId, p.gatewayTransactionNo]));
+    res.json(notices.map(notice => ({ ...notice,
+      transactionCode: notice.userId === userId
+        ? transactionByOrder.get(Number(/^Order #(\d+)$/.exec(notice.subtitle || '')?.[1])) || null : null,
+      invoiceNumber: notice.userId === userId
+        ? invoiceByOrder.get(Number(/^Order #(\d+)$/.exec(notice.subtitle || '')?.[1])) || null : null,
+    })));
   } catch (err) {
     res.status(500).json({ error: "Failed to fetch notices" });
   }
@@ -161,6 +175,10 @@ export const createOrderNoticeForUser = async ({
 }) => {
   let title = "Your order has been placed";
   let content = `Any question about refund <a href='/refund'>@click here</a>`;
+  if (type === "arrived") {
+    title = "Your order has been completed";
+    content = `A delivery line in Order #${orderId} has been completed.`;
+  }
   if (type === "shipped") title = "Your order is being shipped";
   if (type === "refunded") title = "Your order was refunded";
   if (customContent) content = customContent;

@@ -16,7 +16,7 @@ export const updateShippingState = async (req: Request, res: Response) => {
     // Find the transaction to get userId
     const transactionDetail = await prisma.transactionDetail.findUnique({
       where: { id: parseInt(id) },
-      include: { transaction: { select: { userId: true } } }
+      include: { transaction: { select: { id: true, userId: true } } }
     });
     const transaction = transactionDetail?.transaction;
 
@@ -26,7 +26,7 @@ export const updateShippingState = async (req: Request, res: Response) => {
       if (state === "COMPLETE") noticeType = "arrived";
       await createOrderNoticeForUser({
         userId: transaction.userId,
-        orderId: parseInt(id),
+        orderId: transaction.id,
         type: noticeType
       });
     }
