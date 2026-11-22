@@ -63,7 +63,7 @@ const fetchCanonical = async () => {
 };
 
 // Reuse the same brown product notice for cart additions and delivery changes.
-function showCartNotice(toastPayload, message) {
+export function showCartNotice(toastPayload, message) {
   return toast.custom(
         (t) => (
           <div
@@ -265,10 +265,13 @@ export function CartProvider({ children }) {
     return updated;
   }, [runCartMutation]);
 
-  const removeFromCart = useCallback((id, color, size, cartItemId) => {
-    if (!cartItemId) return Promise.resolve(false);
-    return runCartMutation(() => axiosInstance.delete('/cart/delete', { data: { cartItemId } }));
-  }, [runCartMutation]);
+  const removeFromCart = useCallback(async (id, color, size, cartItemId) => {
+    if (!cartItemId) return false;
+    const item = items.find(item => item.cartItemId === cartItemId);
+    const removed = await runCartMutation(() => axiosInstance.delete('/cart/delete', { data: { cartItemId } }));
+    if (removed) showCartNotice({ name: item?.name || 'Product', img: item?.image, size: item?.selectedSize || size }, "Removed from cart");
+    return removed;
+  }, [items, runCartMutation]);
 
   const updateQty = useCallback((cartItemId, qty) => {
     if (!cartItemId || !Number.isInteger(qty) || qty < 1) return Promise.resolve(false);

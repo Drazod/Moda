@@ -38,6 +38,8 @@ export default function TransactionHistoryPage() {
             pointsUsed: transaction.pointsUsed || 0,
             method: transaction.method,
             couponCode: transaction.couponCode,
+            subtotal: transaction.subtotal,
+            voucherDiscount: transaction.voucherDiscount,
             canRefundAny: transaction.canRefundAny,
             items: transaction.items.map(item => ({
               ...item,
@@ -246,6 +248,8 @@ export default function TransactionHistoryPage() {
                         <p>Total Price: <strong>{order.totalPrice}</strong></p>
                         {order.pointsUsed > 0 && <p>Points used: <strong>{order.pointsUsed.toLocaleString('en-US')}</strong></p>}
                         {order.couponCode && <p>Voucher: {order.couponCode}</p>}
+                        {order.subtotal != null && <p>Subtotal: {order.subtotal.toLocaleString('en-US')} VND</p>}
+                        {order.voucherDiscount != null && <p>Voucher discount: −{order.voucherDiscount.toLocaleString('en-US')} VND</p>}
                       </div>
                     <div className="bg-[#f9f7f1] px-3 py-2 overflow-x-auto rounded-lg">
                       <div className={`${ITEM_GRID} text-[16.56px] font-bold text-[#434237] mb-2`}>

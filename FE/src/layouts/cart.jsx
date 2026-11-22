@@ -1,5 +1,6 @@
+import { createPortal } from "react-dom";
 import React, { useMemo, useState, useEffect, useRef } from "react";
-import { useCart } from "../context/CartContext";
+import { useCart, showCartNotice } from "../context/CartContext";
 import OrderDialog from "../components/user/orderDialog";
 import VoucherPanel from "../components/cart/voucherPanel";
 import { useAuth } from "../context/AuthContext";
@@ -72,11 +73,16 @@ export default function CartModal({ open, onClose }) {
     [items]
   );
 
-  const totalAfterVoucher = useMemo(() => {
-    if (!voucherDiscount) return subtotal;
-    if (voucherDiscount < 1) return Math.max(subtotal * (1 - voucherDiscount), 0);
-    return Math.max((subtotal * (100 - voucherDiscount)) / 100, 0);
+  // Legacy preview treated every numeric discount as a percentage:
+  // if (voucherDiscount < 1) return Math.max(subtotal * (1 - voucherDiscount), 0);
+  // return Math.max((subtotal * (100 - voucherDiscount)) / 100, 0);
+  // Use the explicit type now; checkout still validates the final amount on the server.
+  const voucherAmount = useMemo(() => {
+    if (!voucherDiscount) return 0;
+    const amount = voucherDiscount.discountType === 'FIXED' ? voucherDiscount.discount : Math.round(subtotal * voucherDiscount.discount / 100);
+    return Math.min(subtotal, amount);
   }, [subtotal, voucherDiscount]);
+  const totalAfterVoucher = Math.max(0, subtotal - voucherAmount);
 
   const maxPointsAllowed = Math.floor(totalAfterVoucher * 0.5);
   const maxUsablePoints = Math.min(availablePoints, maxPointsAllowed, Math.floor(totalAfterVoucher));
@@ -97,6 +103,13 @@ export default function CartModal({ open, onClose }) {
       }));
     }
   }, [open, user]);
+
+  useEffect(() => {
+    if (open === false) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [open]);
 
   // Fetch cart ID when modal opens or items change
   useEffect(() => {
@@ -263,7 +276,7 @@ export default function CartModal({ open, onClose }) {
   // ============================================================================
   if (!open && open !== undefined) return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[100] font-Jsans">
       {cancelled && <OrderDialog title="Payment cancelled" small onClose={() => setCancelled(false)}>
         <p>Your payment was cancelled. Your items are still in your cart.</p>
@@ -271,7 +284,7 @@ export default function CartModal({ open, onClose }) {
       </OrderDialog>}
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
-        className="absolute left-1/2 top-1/2 w-[min(1000px,96vw)] -translate-x-1/2 -translate-y-1/2 shadow-2xl ring-1 ring-black/10"
+        className="absolute left-1/2 top-1/2 w-[min(1000px,96vw)] max-h-[calc(100dvh-32px)] dashboard-scroll overscroll-contain -translate-x-1/2 -translate-y-1/2 shadow-2xl ring-1 ring-black/10"
         style={{ background: bg }}
       >
         {/* header */}
@@ -301,7 +314,7 @@ export default function CartModal({ open, onClose }) {
         {/* body */}
         <div className="grid grid-cols-1 gap-6 px-6 pb-6 pt-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           {/* LEFT – items list */}
-          <div className="space-y-4 min-w-0 pr-4 [scrollbar-gutter:stable] font-medium text-base overflow-y-auto" style={{ maxHeight: "400px" }}>
+          <div className="space-y-4 min-w-0 pr-4 [scrollbar-gutter:stable] font-medium text-base dashboard-scroll" style={{ maxHeight: "400px" }}>
             {items.map((it) => {
               const key = (it.cartItemId ?? it.id) + "-" + (it.sizeId ?? "");
               const imgSrc = it.image || it.imageUrl || it?.Clothes?.mainImg?.url || "/placeholder.png";
@@ -384,24 +397,7 @@ export default function CartModal({ open, onClose }) {
 
 
 
-                    {/* Voucher Selection */}
-                    <div className="flex items-center gap-3">
-                      <span className="text-base font-medium">Offers:</span>
-                      <button
-                        onClick={() => setShowVouchers(true)}
-                        className="inline-flex items-center gap-2 rounded-md border border-black/20 bg-[#CDC2AF] px-3 py-1 hover:bg-white/70"
-                      >
-                        {selectedVoucher ? (
-                          <>
-                            {selectedVoucher} <span className="text-xs opacity-70">(applied)</span>
-                          </>
-                        ) : (
-                          <>
-                            Find voucher <span className="translate-x-[2px]">⟶</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+
                   </div>
                 </div>
                 
@@ -455,11 +451,18 @@ export default function CartModal({ open, onClose }) {
                 name="message"
                 value={form.message}
                 onChange={handleForm}
-                rows={7}
-                className="w-full rounded-xl p-4 outline-none ring-1 shadow-inner ring-black/15"
+                rows={4}
+                className="h-[120px] min-h-[120px] max-h-[120px] resize-none w-full rounded-xl p-4 outline-none ring-1 shadow-inner ring-black/15"
                 style={{ background: fieldBg }}
               />
             </div>
+            <section aria-label="Voucher" className="rounded-xl border border-black/20 bg-[#CDC2AF] p-4">
+              <div className="flex justify-end"><button type="button" onClick={() => setShowVouchers(true)} className="underline underline-offset-4">VOUCHER →</button></div>
+              {selectedVoucher && <div className="mt-3 flex items-center justify-between gap-2">
+                <p className="text-[#286041] break-words min-w-0">Applied · {selectedVoucher}</p>
+                <button type="button" aria-label="Remove voucher" className="shrink-0 rounded-full p-2 text-[#a32929] hover:bg-red-100" onClick={() => {setSelectedVoucher('');setVoucherDiscount(null);showCartNotice({ name: selectedVoucher }, 'Voucher removed');}}><IoTrash size={20}/></button>
+              </div>}
+            </section>
           </div>
         </div>
 
@@ -469,16 +472,16 @@ export default function CartModal({ open, onClose }) {
               <div className={`transition-transform duration-500 ease-in-out ${showPaymentModal ? '-translate-x-full opacity-0' : 'translate-x-0 opacity-100'}`}>
                 <div className="mx-1 p-4">
                     <div className="mb-2 pb-2 border-b border-[#434237]/35 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
-                        <span className="font-medium">Sub Total</span>
+                        <span className="font-medium">Subtotal</span>
                         <span className="font-semibold">{formatVND(subtotal)}</span>
                     </div>
 
-                    {voucherDiscount ? (
+                    {true && (
                     <div className="mb-2 pb-2 border-b border-[#434237]/35 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
-                        <span className="font-medium">After Voucher</span>
-                        <span className="font-semibold">{formatVND(totalAfterVoucher)}</span>
+                        <span className="font-medium">Voucher</span>
+                        <span className="font-bold italic">− {formatVND(voucherAmount)}</span>
                     </div>
-                    ) : null}
+                    )}
 
                     <section aria-label="Available points" className="mb-3 pb-3 border-b border-[#434237]/35">
                     <div className="mb-2 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
@@ -487,48 +490,52 @@ export default function CartModal({ open, onClose }) {
                     </div>
 
                     <div className="mb-2 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
-                        <span className="font-medium">Use Points</span>
+                        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
+                          <span className="font-medium whitespace-nowrap">Use Points</span>
+                          <span className="text-[13.2px] leading-snug text-[#59564d]" id="cart-points-limit">
+                            Max: {maxUsablePoints.toLocaleString("en-US")} points ({formatVND(maxUsablePoints)}). Limited by your balance and 50% of the price.
+                          </span>
+                        </div>
                         <input
                             type="number"
                             min={0}
                             max={maxUsablePoints}
-                            value={pointsToUse}
+                            value={pointsToUse === 0 ? "" : pointsToUse}
+                            aria-label="Use Points"
+                            aria-describedby="cart-points-limit"
+                            placeholder="0"
                             onChange={(e) => {
                             let val = parseInt(e.target.value, 10);
                             if (isNaN(val) || val < 0) val = 0;
-                            if (val > maxUsablePoints) val = maxUsablePoints;
+                            if (val > maxUsablePoints) {
+                              showCartNotice({ name: 'Points limit exceeded' }, `You can use up to ${maxUsablePoints.toLocaleString('en-US')} points (${formatVND(maxUsablePoints)}).`);
+                              val = maxUsablePoints;
+                            }
                             setPointsToUse(val);
                             }}
-                            className="w-24 px-2 py-1 rounded border border-gray-300 text-right"
+                            className="w-32 shrink-0 px-4 py-2 rounded-full border border-[#7c7059] text-right text-[#343b30] focus:ring-2 focus:ring-[#54766b] outline-none"
                             style={{ background: fieldBg }}
                         />
                     </div>
 
-                    <div className="mb-1 pl-4 flex items-center justify-between text-[12px] text-gray-600">
-                        <span className="font-light">
-                            Max: {maxUsablePoints.toLocaleString("en-US")} points ({formatVND(maxUsablePoints)}). Limited by your balance and 50% of the price.
-                        </span>
-                        <span />
-                    </div>
-
-                    {pointsUsed > 0 && (
+                    {true && (
                     <div className="mb-2 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
-                        <span className="font-medium">Points Used</span>
-                        <span className="font-semibold">- {formatVND(pointsUsed)}</span>
+                        <span className="font-medium">Points Discounts</span>
+                        <span className="font-bold italic">− {formatVND(pointsUsed)}</span>
                     </div>
                     )}
                     </section>
-                    <div className="mb-3 mt-3 p-3 rounded-lg bg-[#434237] flex items-center justify-between gap-3 text-[19.5px] text-white">
-                        <span className="font-medium">Total to Pay</span>
-                        <span className="font-bold">{formatVND(total)}</span>
+                    <div className="mb-3 mt-3 min-h-[70px] px-4 py-4 rounded-lg bg-[#434237] flex items-center justify-between gap-3 text-[19.5px] text-white">
+                        <span className="font-medium">Total payable</span>
+                        <span className="font-bold text-[25.35px]">{formatVND(total)}</span>
                     </div>
                     <div className="flex gap-4">
-                        <NavLink to="/store" className="text-center flex-1 rounded-full border border-black/30 bg-[#CDC2AF] py-3 text-[15px] font-medium text-[#2f2f2f] hover:bg-black/10">
+                        <NavLink to="/store" className="text-center flex-1 rounded-full border border-black/30 bg-[#CDC2AF] py-[14.4px] text-[18px] font-medium text-[#2f2f2f] hover:bg-black/10">
                             Continue Shopping
                         </NavLink>
                         <button
                             disabled={totalQty < 1 || submittingPayment}
-                            className="flex-1 rounded-full py-3 text-[15px] font-semibold text-white hover:opacity-95 disabled:bg-[#b8b3a7] disabled:text-[#55534d] disabled:cursor-not-allowed disabled:opacity-60"
+                            className="flex-1 rounded-full py-[14.4px] text-[18px] font-semibold text-white hover:opacity-95 disabled:bg-[#b8b3a7] disabled:text-[#55534d] disabled:cursor-not-allowed disabled:opacity-60"
                             style={totalQty > 0 ? { background: darkBtn } : undefined}
                             onClick={handleCheckout}
                         >
@@ -610,9 +617,14 @@ export default function CartModal({ open, onClose }) {
       {showVouchers && (
         <VoucherPanel
           onClose={() => setShowVouchers(false)}
-          onApply={(couponCode, discount) => {
-            setSelectedVoucher(couponCode);
-            setVoucherDiscount(discount);
+          selectedCode={selectedVoucher}
+          onApply={(voucher) => {
+            if (voucher?.couponCode !== selectedVoucher) {
+              if (voucher) showCartNotice({ name: voucher.couponCode }, 'Voucher applied');
+              else if (selectedVoucher) showCartNotice({ name: selectedVoucher }, 'Voucher removed');
+            }
+            setSelectedVoucher(voucher?.couponCode || '');
+            setVoucherDiscount(voucher);
             setShowVouchers(false);
           }}
         />
@@ -623,7 +635,7 @@ export default function CartModal({ open, onClose }) {
         items={items}
         onClose={() => setEditingFulfillment(null)}
       />}
-    </div>
+    </div>, document.body
   );
 }
 
@@ -656,7 +668,7 @@ function FulfillmentEditor({ cartItemId, items, onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[110]">
-      <div className="bg-[#E6DAC4] rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto relative">
+      <div className="bg-[#E6DAC4] rounded-lg p-6 max-w-4xl w-full max-h-[90vh] dashboard-scroll relative">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-2xl text-gray-500 hover:text-gray-800"

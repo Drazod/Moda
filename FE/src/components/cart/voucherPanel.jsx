@@ -1,77 +1,44 @@
-import React, { useEffect, useState } from "react";
-import discountImg from "../../assets/cart/discount.png";
+import React, { useEffect, useState } from 'react';
 import axiosInstance from '../../configs/axiosInstance';
+const money = value => `${Number(value).toLocaleString('en-US')} VND`;
 
-export default function VoucherPanel({ onClose, onApply }) {
-  const [vouchers, setVouchers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
+export default function VoucherPanel({ onClose, onApply, selectedCode = '' }) {
+  const [vouchers,setVouchers] = useState([]);
+  const [selected,setSelected] = useState(selectedCode);
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState('');
   useEffect(() => {
-    fetchVouchers();
-  }, []);
-
-  const fetchVouchers = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await axiosInstance.get('/coupon/available');
-      // Only show active and not expired coupons
-      const now = new Date();
-      const filtered = (res.data.coupons || []).filter(c => c.isActive && new Date(c.expiryDate) > now && c.stock > 0);
-      setVouchers(filtered);
-    } catch (err) {
-      setError(err.message || 'Failed to load vouchers');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <>
-      <div className="fixed inset-0 z-[10000] bg-black/40" onClick={onClose} />
-      <div
-        className="absolute left-1/2 top-1/2 z-[10001] w-[min(500px,96vw)] -translate-x-1/2 -translate-y-1/2 overflow-auto  shadow-2xl ring-1 ring-black/10"
-        style={{ background: "#E6DAC4" }}
-      >
-        <div className="flex items-center justify-between px-4 py-3">
-          <h4 className="text-[22px] font-bold text-[#353535]">Available vouchers</h4>
-          <button
-            onClick={onClose}
-            className="grid h-7 w-7 place-items-center rounded-full bg-black/10 hover:bg-black/20"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="px-3 pb-3">
-          {loading ? (
-            <div className="text-center text-gray-400 py-8">Loading...</div>
-          ) : error ? (
-            <div className="text-center text-gray-400 py-8">{error}</div>
-          ) : vouchers.length === 0 ? (
-            <div className="text-center text-gray-400 py-8">No vouchers available.</div>
-          ) : (
-            vouchers.map((v) => (
-              <div key={v.id} className="flex items-center gap-3 py-3">
-                <img src={discountImg} alt="" className="h-20 w-20 object-contain" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[20px] font-medium text-[#353535]">{v.description}</p>
-                  <p className="text-[16px] text-[#353535]">Discount: {v.discount}{v.discount < 1 ? ' (percent)' : ''}</p>
-                  <p className="text-xs text-gray-500">Expires: {new Date(v.expiryDate).toLocaleDateString()}</p>
-                  <p className="text-xs text-gray-500">Stock: {v.stock}</p>
-                </div>
-                <button
-                  onClick={() => onApply(v.couponCode, v.discount)}
-                  className="rounded-full border border-black/30 px-4 py-1 text-[20px] font-medium hover:bg-black/10"
-                >
-                  Apply
-                </button>
-              </div>
-            ))
-          )}
-        </div>
+    let active = true;
+    axiosInstance.get('/coupon/available').then(({data}) => {
+      if (!active) return;
+      const all = data.coupons || []; setVouchers(all);
+      if (!all.some(v => v.couponCode === selectedCode && v.status === 'AVAILABLE')) setSelected('');
+    }).catch(() => { if(active)setError('Could not load vouchers. Please reopen to retry.'); }).finally(() => { if(active)setLoading(false); });
+    const escape = event => { if(event.key === 'Escape')onClose(); };
+    document.addEventListener('keydown',escape);
+    return () => {active=false;document.removeEventListener('keydown',escape);};
+  },[]);
+  const chosen = vouchers.find(v => v.couponCode === selected && v.status === 'AVAILABLE');
+  return <div className="fixed inset-0 z-[10000] bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+    <section role="dialog" aria-modal="true" aria-labelledby="voucher-heading" onClick={event=>event.stopPropagation()}
+      className="w-full max-w-[560px] max-h-[85dvh] rounded-2xl bg-[#E6DAC4] shadow-2xl flex flex-col overflow-hidden text-[#353535]">
+      <header className="p-5 flex justify-between items-center border-b border-black/15"><h2 id="voucher-heading" className="text-2xl font-semibold">All Vouchers</h2><button type="button" aria-label="Close vouchers" onClick={onClose}>✕</button></header>
+      <div className="p-4 dashboard-scroll space-y-3 flex-1" role="radiogroup" aria-label="Select one voucher">
+        {loading && <p>Loading vouchers...</p>}{error && <p role="alert">{error}</p>}
+        {!loading&&!error&&!vouchers.length&&<p>No vouchers assigned yet.</p>}
+        {vouchers.map(v=>{
+          const available=v.status==='AVAILABLE'; const picked=selected===v.couponCode;
+          const dim=!available||Boolean(selected&&!picked);
+          return <button type="button" role="radio" aria-checked={picked} disabled={!available} key={v.id}
+            onClick={()=>setSelected(picked?'':v.couponCode)} className={`block w-full text-left rounded-xl border p-4 transition ${dim?'bg-[#b3a88f] border-black/10':'bg-[#faf4e8] border-[#54766b]'} ${picked?'ring-2 ring-[#345a46]':''} disabled:cursor-not-allowed`}>
+            <div className="flex justify-between gap-3"><strong className="text-xl font-bold">{v.discountType==='FIXED'?money(v.discount):`−${v.discount}%`}</strong><span className={v.status==='USED'?'text-[#8a2929] font-semibold':available?'text-[#286041] font-semibold':'text-[#6f5540]'}>{v.status==='USED'?'Used':available?'Available':v.status==='RESERVED'?'Reserved':v.status==='EXPIRED'?'Expired':v.status==='INACTIVE'?'Inactive':'Unavailable'}</span></div>
+            <p className="mt-1 font-normal">{v.couponCode}</p>
+            <p className="text-sm mt-1">Your uses left: {v.remainingUses}</p>
+            <p className="text-sm mt-1">{v.conditions}</p>
+          </button>;
+        })}
       </div>
-    </>
-  );
+      <footer className="p-4 border-t border-black/15 flex gap-3"><button type="button" onClick={()=>setSelected('')} className="px-4 py-3 rounded-xl border border-black/25">No voucher</button><button type="button" disabled={loading||!!error} onClick={()=>onApply(chosen||null)} className="flex-1 rounded-xl bg-[#345a46] text-white py-3 disabled:opacity-50">Confirm</button></footer>
+    </section>
+  </div>;
 }
