@@ -133,6 +133,8 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
                 pointsUsed: pointsByOrder.get(t.id) || 0,
                 method: t.method,
                 couponCode: t.couponCode,
+                subtotal: t.subtotal,
+                voucherDiscount: t.voucherDiscount,
                 canRefundAny: items.some(item => item.canRefund),
                 canCommentAny: items.some(item => item.canComment),
                 hasCommentedAny: items.some(item => item.hasCommented)

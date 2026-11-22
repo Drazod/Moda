@@ -42,81 +42,12 @@ export const getCartItemById = async (req: Request, res: Response) => {
     }
 }
 
-export const createCartItem = async (req: Request, res: Response) => {
-    const { cartId, cakeId, quantity, sizeId } = req.body;
-    try {
-        const clothes = await prisma.clothes.findUnique({ where: { id: cakeId } });
-        
-        if (!clothes) {
-            return res.status(404).json({ message: "Clothes not found" });
-        }
-
-        const totalprice = clothes.price * quantity;
-
-        const cartItem = await prisma.cartItem.create({
-            data: {
-                cartId,
-                ClothesId: clothes.id,
-                sizeId,
-                quantity,
-                totalprice
-            },
-        });
-    
-        res.status(201).json({ cartItem });
-    } catch (error) {
-        console.error("Error creating cart item:", error);
-        res.status(500).json({ message: "Internal server error" });
-    }
-}
-
-export const updateCartItem = async (req: Request, res: Response) => {
-    const { id } = req.params;
-    const { quantity } = req.body;
-    try {
-        const cartItem = await prisma.cartItem.findUnique({ where: { id: parseInt(id) } });
-        
-        if (!cartItem) {
-            return res.status(404).json({ message: "Cart item not found" });
-        }
-
-        const clothes = await prisma.clothes.findUnique({ where: { id: cartItem.ClothesId } });
-
-        if (!clothes) {
-            return res.status(404).json({ message: "Clothes not found" });
-        }
-
-        const totalprice = clothes.price * quantity;
-
-        const updatedCartItem  = await prisma.cartItem.update({
-            where: { id: parseInt(id) },
-            data: {
-                quantity,
-                totalprice
-            },
-        });
-    
-        res.status(200).json({ updatedCartItem });
-    } catch (error) {
-        console.error("Error updating cart item:", error);
-        res.status(500).json({ message: "Internal server error" });
-    }
-}
-
-export const deleteCartItem = async (req: Request, res: Response) => {
-    const { id } = req.params;
-    try {
-        const cartItem = await prisma.cartItem.findUnique({ where: { id: parseInt(id) } });
-        
-        if (!cartItem) {
-            return res.status(404).json({ message: "Cart item not found" });
-        }
-
-        await prisma.cartItem.delete({ where: { id: parseInt(id) } });
-    
-        res.status(200).json({ message: "Cart item deleted" });
-    } catch (error) {
-        console.error("Error deleting cart item:", error);
-        res.status(500).json({ message: "Internal server error" });
-    }
-}
+// Legacy writers now use the canonical owner-checked reservation flow.
+export { addCartItemToCart as createCartItem } from './cart.controller';
+import { updateCartItemInCart, deleteCartItemFromCart } from './cart.controller';
+export const updateCartItem = (req: Request, res: Response) => {
+  req.body.cartItemId = Number(req.params.id); return updateCartItemInCart(req, res);
+};
+export const deleteCartItem = (req: Request, res: Response) => {
+  req.body.cartItemId = Number(req.params.id); return deleteCartItemFromCart(req, res);
+};

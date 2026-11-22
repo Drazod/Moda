@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import { validateCoupon, heldDiscount } from './coupon.services';
+import { availableStocks } from './reservation.services';
 import type { Prisma } from '@prisma/client';
 
 export const vnpayDate = (date: Date) => new Date(date.getTime() + 7 * 3600000)
@@ -62,7 +64,7 @@ export const fingerprint = (cart: Cart) => crypto.createHash('sha256').update(JS
 
 export function fail(message: string, status = 400): never { throw Object.assign(new Error(message), { status }); }
 
-export async function quote(tx: Prisma.TransactionClient, cart: Cart, address: string, couponCode: string, pointsUsed: number) {
+export async function quote(tx: Prisma.TransactionClient, cart: Cart, address: string, couponCode: string, pointsUsed: number, paymentRef?: string) {
   if (cart.state !== 'PENDING' || !cart.items.length) fail('Cart is empty or already submitted', 409);
   if (!Number.isSafeInteger(pointsUsed) || pointsUsed < 0 || address.length > 1024) fail('Invalid order details');
   let subtotal = 0;
@@ -76,10 +78,13 @@ export async function quote(tx: Prisma.TransactionClient, cart: Cart, address: s
   }
   let discounted = subtotal;
   if (couponCode) {
-    const coupon = await tx.coupon.findUnique({ where: { couponCode } });
-    if (!coupon || !coupon.isActive || coupon.expiryDate <= new Date() || coupon.stock <= 0 || coupon.discount <= 0 || coupon.discount > 100) fail('Voucher is no longer available');
-    const percentage = coupon.discount < 1 ? coupon.discount * 100 : coupon.discount;
-    discounted = subtotal * (100 - percentage) / 100;
+    // Legacy percentage-only quote (reference; do not restore after migration):
+    // const percentage = coupon.discount < 1 ? coupon.discount * 100 : coupon.discount;
+    // discounted = subtotal * (100 - percentage) / 100;
+    // FIXED/PERCENT validation and the reserved quote now determine the discount.
+    const discountAmount = paymentRef ? await heldDiscount(tx, cart.userId, paymentRef, subtotal)
+      : (await validateCoupon(tx, cart.userId, couponCode, subtotal)).discountAmount;
+    discounted = subtotal - discountAmount;
   }
   const user = await tx.user.findUnique({ where: { id: cart.userId }, select: { points: true } });
   if (!user || pointsUsed > user.points || pointsUsed > Math.floor(discounted * 0.5)) fail('Invalid points amount');
@@ -89,11 +94,5 @@ export async function quote(tx: Prisma.TransactionClient, cart: Cart, address: s
 }
 
 export async function stocksFor(tx: Prisma.TransactionClient, item: Cart['items'][number]) {
-  const stocks = await tx.stock.findMany({ where: { sizeId: item.sizeId, quantity: { gt: 0 }, branch: {
-    isActive: true, ...(item.fulfillmentMethod === 'pickup' ? { id: item.pickupBranchId!, code: { not: 'ONLINE-WH' } } : {}),
-  } }, include: { branch: true }, orderBy: { branchId: 'asc' } });
-  return stocks.sort((a, b) => {
-    const rank = (stock: typeof a) => stock.branchId === item.sourceBranchId ? 0 : stock.branch.code === 'ONLINE-WH' ? 1 : 2;
-    return rank(a) - rank(b);
-  });
+  return availableStocks(tx, item);
 }

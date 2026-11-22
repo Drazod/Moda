@@ -4,7 +4,8 @@ import {
   updateCoupon,
   deleteCoupon,
   getAvailableCoupons,
-  applyCouponToCart,
+  assignCoupon,
+  couponRecipients,
   getAllCouponsForAdmin
 } from "../controllers/coupon.controller";
 import authMiddleware from "../middlewares/authentication";
@@ -19,6 +20,9 @@ couponRoute.delete("/:id", authMiddleware, authorize(["ADMIN", "HOST"]), deleteC
 
 // Admin: Get all coupons
 couponRoute.get("/admin-list", authMiddleware, authorize(["ADMIN", "HOST"]), getAllCouponsForAdmin);
+
+couponRoute.post("/:id/assignments", authMiddleware, authorize(["ADMIN", "HOST"]), assignCoupon);
+couponRoute.get("/recipients", authMiddleware, authorize(["ADMIN", "HOST"]), couponRecipients);
 
 // User routes
 couponRoute.get("/available", authMiddleware, getAvailableCoupons);

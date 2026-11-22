@@ -1,0 +1,1 @@
+ALTER TABLE `VnpayPayment` ADD COLUMN `reservationVersion` INTEGER NOT NULL DEFAULT 0;

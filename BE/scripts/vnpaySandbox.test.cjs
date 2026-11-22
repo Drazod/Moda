@@ -30,15 +30,18 @@ beforeEach(() => {
   attempt = { txnRef: 'abc', cartId: 1, userId: 1, amount: 200000, pointsUsed: 0,
     address: 'Demo address', couponCode: '', status: 'PENDING', cartFingerprint: service.fingerprint(cart) };
   const payment = {
-    findMany: async () => [],
+    findMany: async () => [], count: async () => 0,
     findUnique: async () => attempt, findUniqueOrThrow: async () => attempt,
     create: async ({ data }) => ({ ...data }),
     update: async ({ data }) => Object.assign(attempt, data),
     updateMany: async ({ data }) => { Object.assign(attempt, data); return { count: 1 }; },
   };
+  let holds = [];
   tx = { $queryRaw: async () => [], vnpayPayment: payment,
-    cart: { findUnique: async () => cart, updateMany: async () => ({ count: 1 }) },
-    stock: { findMany: async () => [{ id: 1, quantity: 10, branchId: 1, branch: { code: 'ONLINE-WH', address: 'Store' } }], updateMany: async () => ({ count: 1 }) },
+    cart: { findUnique: async () => cart, findUniqueOrThrow: async () => cart, update: async ({data})=>Object.assign(cart,data), updateMany: async () => ({ count: 1 }) },
+    stockReservation: { count:async()=>holds.filter(h=>h.status==='ACTIVE').length, findMany:async()=>holds.filter(h=>h.status==='ACTIVE'), groupBy:async()=>[], aggregate:async()=>({_sum:{quantity:0}}), create:async({data})=>{const h={id:holds.length+1,status:'ACTIVE',...data};holds.push(h);return h;},updateMany:async({where,data})=>{holds.filter(h=>h.status===where.status).forEach(h=>Object.assign(h,data));return {count:1};} },
+    couponRedemption: {updateMany:async()=>({count:0})},
+    stock: { findUniqueOrThrow:async()=>({id:1,branchId:1,branch:{address:'Store'}}), findMany: async () => [{ id: 1, quantity: 10, branchId: 1, branch: { code: 'ONLINE-WH', address: 'Store' } }], updateMany: async () => ({ count: 1 }) },
     size: { updateMany: async () => ({ count: 1 }) },
     user: { findUnique: async () => ({ points: 10000 }), update: async () => ({}), updateMany: async () => ({ count: 1 }) },
     transaction: { create: async () => ({ id: ++orders }) },
@@ -132,12 +135,12 @@ test('verified Return can return to local FE without creating an order', async (
   assert.equal(res.url, 'http://localhost:5173/payment-success?txnRef=abc');
   assert.equal(orders, 0);
 });
-test('AJAX signed cancellation preserves cart and never creates or settles an order', async () => {
+test('AJAX signed cancellation preserves cart, releases attempt and never creates an order', async () => {
   const p = receipt({ vnp_TmnCode: 'TESTCODE', vnp_ResponseCode: '24', vnp_TransactionStatus: '02' });
   const res = response();
   await controller.handleReturn({ method: 'POST', query: {}, body: { ...p, vnp_SecureHash: service.sign(p, 'unit-test-only') } }, res);
   assert.deepEqual(res.body, { txnRef: 'abc', cancelled: true });
-  assert.equal(orders, 0); assert.equal(cart.state, 'PENDING'); assert.equal(attempt.status, 'PENDING');
+  assert.equal(orders, 0); assert.equal(cart.state, 'PENDING'); assert.equal(attempt.status, 'FAILED');
 });
 test('AJAX invalid or amount-mismatched Return cannot show cancellation or write a receipt', async () => {
   for (const overrides of [{ vnp_Amount: '1' }, { vnp_TmnCode: 'OTHER' }]) {

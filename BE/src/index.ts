@@ -1,5 +1,7 @@
 import express from 'express';
 import http from 'http';
+import { startReservationWorker } from './services/vnpayQuery.services';
+import { settle } from './controllers/vnpay.controller';
 import { PORT, SERVER_URL, firebaseConfig, CORS_ORIGINS } from './configs';
 import { PrismaClient } from '@prisma/client';
 import route from './routes/index.routes';
@@ -139,6 +141,7 @@ app.get('/health', (_req, res) => { res.json({ status: 'ok' }); });
 app.use(route);
 
 server.listen(PORT, () => {
+    startReservationWorker(prisma, settle);
     console.log(`Server ready at: ${SERVER_URL}`);
     console.log(`Server is running on port ${PORT}`);
 });

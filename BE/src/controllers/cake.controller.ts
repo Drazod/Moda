@@ -279,6 +279,7 @@ export const clothesDetail = async (req: Request, res: Response) => {
             return res.status(404).json({ message: 'Clothes not found' });
         }
 
+        const held = await prisma.stockReservation.groupBy({ by: ['stockId'], where: { status:'ACTIVE', stockId: { in: cake.sizes.flatMap(size=>size.stocks.map(stock=>stock.id)) } }, _sum: { quantity:true } });
         // Transform the response to show stock by branch for each size
         const transformedCake = {
             ...cake,
@@ -298,7 +299,7 @@ export const clothesDetail = async (req: Request, res: Response) => {
                         address: stock.branch.address,
                         phone: stock.branch.phone,
                         isActive: stock.branch.isActive,
-                        quantity: stock.quantity, // Stock at this specific branch
+                        quantity: Math.max(0,stock.quantity - (held.find(h=>h.stockId===stock.id)?._sum.quantity||0)), // Unreserved stock at this branch
                     }))
                 };
             })

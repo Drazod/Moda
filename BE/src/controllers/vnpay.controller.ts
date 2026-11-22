@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { prisma } from '..';
 import { randomUUID } from 'crypto';
+import { reserveCoupon, consumeCoupon, releaseCoupon } from '../services/coupon.services';
+import { lockCart, reserveCart, consumeReservations } from '../services/reservation.services';
 import { addPointsFromPaymentTx, spendPointsTx } from './points.controller';
 import { canonical, cartInclude, config, fail, fingerprint, frontendForPayment, quote, sign, stocksFor, verify, vnpayDate } from '../services/vnpay.services';
 
@@ -13,9 +15,11 @@ export const createPayment = async (req: Request, res: Response) => {
     const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
     const couponCode = typeof req.body.couponCode === 'string' ? req.body.couponCode.trim() : '';
     if (!Number.isSafeInteger(cartId) || cartId <= 0) fail('Invalid cart');
+    if (req.body.bankCode && (typeof req.body.bankCode !== 'string' || !/^[A-Z0-9]{2,20}$/.test(req.body.bankCode))) fail('Invalid bank code');
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 15 * 60000);
     const attempt = await prisma.$transaction(async tx => {
+      await lockCart(tx, cartId);
       const cart = await tx.cart.findUnique({ where: { id: cartId }, include: cartInclude });
       if (!cart || cart.userId !== req.user!.id) fail('Cart not found', 404);
       const previous = await tx.vnpayPayment.findMany({ where: { cartId, userId: req.user!.id,
@@ -24,11 +28,23 @@ export const createPayment = async (req: Request, res: Response) => {
         (payment.returnReceipt as Record<string, string> | null)?.vnp_ResponseCode === '00')) {
         fail('A previous payment for this cart needs confirmation. Do not pay again; check Transaction History or contact support.', 409);
       }
-      if (previous.some(payment => payment.expiresAt > now && (payment.returnReceipt as Record<string, string> | null)?.vnp_ResponseCode !== '24')) fail('A payment is already in progress for this cart. Please finish or cancel it first.', 409);
+      for (const cancelled of previous.filter(payment => payment.status === 'PENDING' && (payment.returnReceipt as Record<string, string> | null)?.vnp_ResponseCode === '24')) {
+        await tx.vnpayPayment.update({ where: { txnRef: cancelled.txnRef }, data: { status:'FAILED', responseCode:'24' } });
+        await releaseCoupon(tx, cancelled.txnRef);
+      }
+      if (previous.some(payment => payment.status === 'PENDING' && (payment.returnReceipt as Record<string, string> | null)?.vnp_ResponseCode !== '24')) fail('A payment is already in progress for this cart. Please finish or cancel it first.', 409);
+      const holdUntil = await reserveCart(tx, cartId);
+      if (holdUntil < expiresAt) fail('Cart hold expires soon. Wait for it to expire and retry.', 409);
       const amount = await quote(tx, cart, address, couponCode, pointsUsed);
+      const txnRef = randomUUID().replace(/-/g, '');
+      if (couponCode) {
+        const subtotal = cart.items.reduce((sum, item) => sum + item.Clothes.price * item.quantity, 0);
+        // reserveCoupon validates and stores an immutable monetary quote.
+        await reserveCoupon(tx, cart.userId, couponCode, subtotal, txnRef, expiresAt);
+      }
       // Ignore the client amount; persist the server-calculated quote before redirecting.
       return tx.vnpayPayment.create({ data: {
-        txnRef: randomUUID().replace(/-/g, ''), cartId, userId: req.user!.id,
+        createdAt: now, reservationVersion: 1, txnRef, cartId, userId: req.user!.id,
         amount, pointsUsed, couponCode, address, expiresAt, cartFingerprint: fingerprint(cart),
         itemsSnapshot: cart.items.map(item => ({ clothesId: item.ClothesId, sizeId: item.sizeId,
           quantity: item.quantity, price: item.Clothes.price, method: item.fulfillmentMethod,
@@ -53,6 +69,7 @@ export const createPayment = async (req: Request, res: Response) => {
     const paymentUrl = `${cfg.paymentUrl}?${canonical(params)}&vnp_SecureHash=${sign(params, cfg.secret)}`;
     return res.json({ paymentUrl, txnRef: attempt.txnRef, amount: attempt.amount });
   } catch (error: any) {
+    if (error.code === 'P2034') return res.status(409).json({ message:'Availability changed. Please retry checkout.' });
     return res.status(error.status || 503).json({ message: error.status ? error.message : 'VNPay is not ready. Please try again later.' });
   }
 };
@@ -68,39 +85,40 @@ export async function settle(params: Record<string, string>, source = 'IPN') {
   if (!/^\d{2}$/.test(params.vnp_ResponseCode || '') || !/^\d{2}$/.test(params.vnp_TransactionStatus || '')) return { RspCode: '99', Message: 'Invalid result' };
   try {
     return await prisma.$transaction(async tx => {
+      await lockCart(tx, attempt.cartId);
       await tx.$queryRaw`SELECT txnRef FROM VnpayPayment WHERE txnRef = ${attempt.txnRef} FOR UPDATE`;
       const current = await tx.vnpayPayment.findUniqueOrThrow({ where: { txnRef: attempt.txnRef } });
       if (['SUCCEEDED', 'PAID_REVIEW'].includes(current.status)) return { RspCode: '02', Message: 'Order already confirmed' };
       const receipt = { gatewayTransactionNo: params.vnp_TransactionNo || null, responseCode: params.vnp_ResponseCode,
         confirmationSource: source, lastCheckedAt: new Date() };
       if (!paid) {
+        if (!review) await releaseCoupon(tx, current.txnRef);
         await tx.vnpayPayment.update({ where: { txnRef: current.txnRef }, data: { ...receipt,
           status: review ? 'PAID_REVIEW' : 'FAILED', reviewReason: review ? 'Gateway flagged transaction for review' : null } });
         return { RspCode: '00', Message: 'Confirm Success' };
       }
       const cart = await tx.cart.findUnique({ where: { id: current.cartId }, include: cartInclude });
       if (!cart || cart.userId !== current.userId || fingerprint(cart) !== current.cartFingerprint) fail('Cart changed after payment was initiated', 409);
-      const amount = await quote(tx, cart, current.address, current.couponCode, current.pointsUsed);
+      const amount = await quote(tx, cart, current.address, current.couponCode, current.pointsUsed, current.txnRef);
       if (amount !== current.amount) fail('Order amount changed', 409);
+      if (!await tx.stockReservation.count({ where: { cartId: cart.id, status:'ACTIVE' } })) await reserveCart(tx, cart.id);
       const claim = await tx.cart.updateMany({ where: { id: cart.id, userId: current.userId, state: 'PENDING' }, data: { state: 'ORDERED' } });
       if (claim.count !== 1) fail('Cart was already submitted', 409);
-      if (current.couponCode) {
-        const used = await tx.coupon.updateMany({ where: { couponCode: current.couponCode, stock: { gt: 0 },
-          isActive: true, expiryDate: { gt: new Date() } }, data: { stock: { decrement: 1 } } });
-        if (used.count !== 1) fail('Voucher changed after payment', 409);
-      }
-      const order = await tx.transaction.create({ data: { userId: current.userId, amount,
-        method: 'vnpay', couponCode: current.couponCode || null } });
+      const subtotal = cart.items.reduce((sum, item) => sum + item.Clothes.price * item.quantity, 0);
+      const voucherDiscount = subtotal - current.pointsUsed - amount;
+      const order = await tx.transaction.create({ data: { userId: current.userId, amount, subtotal, voucherDiscount,
+        pointsUsed: current.pointsUsed, method: 'vnpay', couponCode: current.couponCode || null } });
+      if (current.couponCode) await consumeCoupon(tx, current.userId, current.couponCode, order.id, subtotal, current.txnRef);
+      // Legacy settlement selected stocksFor(tx, item) again and decremented Stock/Size
+      // in the item loop. Consume the original allocations once instead; delivery
+      // lines below must use those same held locations.
+      const reservations = await consumeReservations(tx, cart.id);
       await spendPointsTx(tx, { userId: current.userId, transactionId: order.id, pointsToUse: current.pointsUsed });
       for (const item of cart.items) {
-        const size = await tx.size.updateMany({ where: { id: item.sizeId, quantity: { gte: item.quantity } }, data: { quantity: { decrement: item.quantity } } });
-        if (size.count !== 1) fail('Size stock changed after payment', 409);
         let remaining = item.quantity;
-        for (const stock of await stocksFor(tx, item)) {
-          if (!remaining) break;
-          const quantity = Math.min(stock.quantity, remaining);
-          const changed = await tx.stock.updateMany({ where: { id: stock.id, quantity: { gte: quantity } }, data: { quantity: { decrement: quantity } } });
-          if (changed.count !== 1) fail('Branch stock changed after payment', 409);
+        for (const hold of reservations.filter(h => h.cartItemId === item.id)) {
+          const stock = await tx.stock.findUniqueOrThrow({ where: { id: hold.stockId }, include: { branch: true } });
+          const quantity = hold.quantity;
           await tx.transactionDetail.create({ data: { transactionId: order.id, clothesId: item.ClothesId,
             sizeId: item.sizeId, quantity, price: item.Clothes.price,
             shipping: { create: { userId: current.userId, address: item.fulfillmentMethod === 'pickup' ? stock.branch.address : current.address,
@@ -162,7 +180,15 @@ export const handleReturn = async (req: Request, res: Response) => {
     if (!attempt || params.vnp_Amount !== String(attempt.amount * 100)) return invalid('InvalidAmount');
     // Return is display-only, never a replacement for IPN. Store the signed receipt for later reconciliation.
     await prisma.vnpayPayment.update({ where: { txnRef: attempt.txnRef }, data: { returnReceipt: params } });
-    const cancelled = params.vnp_ResponseCode === '24' && !['SUCCEEDED', 'PAID_REVIEW'].includes(attempt.status);
+    let cancelled = false;
+    if (params.vnp_ResponseCode === '24') await prisma.$transaction(async tx => {
+      await lockCart(tx, attempt.cartId);
+      const current = await tx.vnpayPayment.findUniqueOrThrow({ where: { txnRef: attempt.txnRef } });
+      if (['SUCCEEDED','PAID_REVIEW'].includes(current.status)) return;
+      await tx.vnpayPayment.update({ where: { txnRef: attempt.txnRef }, data: { status: 'FAILED', responseCode:'24' } });
+      await releaseCoupon(tx, attempt.txnRef);
+      cancelled = true;
+    });
     if (ajax) return res.json({ txnRef: attempt.txnRef, cancelled });
     return res.redirect(`${frontend}/${cancelled ? 'cart?payment=cancelled&' : 'payment-success?'}txnRef=${encodeURIComponent(attempt.txnRef)}`);
   } catch { return res.status(503).send('Payment confirmation is temporarily unavailable. Please check Transaction History later.'); }
