@@ -4,7 +4,7 @@ import axiosInstance from '../../../configs/axiosInstance';
 
 const DashUptNVoucherForm = ({ onClose, onCreated }) => {
     const [form, setForm] = useState({
-        couponCode: '',
+        discountType: 'PERCENT', audience: 'ASSIGNED', couponCode: '',
         description: '',
         discount: '',
         expiryDate: '',
@@ -19,7 +19,7 @@ const DashUptNVoucherForm = ({ onClose, onCreated }) => {
     };
 
     const handleReset = () => {
-        setForm({ couponCode: '', description: '', discount: '', expiryDate: '', stock: '' });
+        setForm({ discountType: 'PERCENT', audience: 'ASSIGNED', couponCode: '', description: '', discount: '', expiryDate: '', stock: '' });
         setError(null);
     };
 
@@ -62,7 +62,11 @@ const DashUptNVoucherForm = ({ onClose, onCreated }) => {
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                             <div>
-                                <label className="text-sm font-medium">Discount</label>
+                                <label className="text-sm font-medium">Discount type</label>
+                                <select name="discountType" value={form.discountType} onChange={handleChange} className="w-full p-3 rounded-lg bg-[#E5DACE]"><option value="PERCENT">Percentage</option><option value="FIXED">Fixed VND</option></select>
+                                <label className="text-sm font-medium">Audience</label>
+                                <select name="audience" value={form.audience} onChange={handleChange} className="w-full p-3 rounded-lg bg-[#E5DACE]"><option value="ASSIGNED">Assigned users</option><option value="PUBLIC">All users</option></select>
+                                <label className="text-sm font-medium">Discount value (VND or %)</label>
                                 <input name="discount" value={form.discount} onChange={handleChange} type="number" placeholder="10..." className="mt-1 w-full p-3 rounded-lg bg-[#E5DACE]" required />
                             </div>
                             <div>
