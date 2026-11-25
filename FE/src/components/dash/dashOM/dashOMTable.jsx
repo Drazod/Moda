@@ -3,7 +3,8 @@ import { FaChevronDown } from 'react-icons/fa';
 import axiosInstance from '../../../configs/axiosInstance'; // Adjust path if needed
 import CustomStatusDropdown from './CustomStatusDropDown';
 
-const STATUS_OPTIONS = ["ORDERED", "SHIPPING", "COMPLETE"];
+const LABELS = {ORDERED:'Order Placed',PREPARING:'Preparing Order',SHIPPING:'Shipping',COMPLETE:'Completed',AWAITING_PICKUP:'Awaiting Pickup',CANCELLATION_REQUESTED:'Cancellation Requested',CANCELLED:'Cancelled',UNSUPPORTED:'Unsupported Order'};
+const STATUS_OPTIONS = Object.keys(LABELS);
 
 
 const STATUS_FILTERS = ["ALL", ...STATUS_OPTIONS];
@@ -39,6 +40,14 @@ const DashOMTable = () => {
                         date: order.date,
                         time: order.time,
                         status: item.state,
+                        deliveryStatus:item.deliveryStatus,
+                        paymentStatus:item.paymentStatusLabel,
+                        pickupDeadline:item.pickupDeadline,
+                        completionDescription:item.completionDescription,
+                        allowedNextStates:item.allowedNextStates || [],
+                        deliveryType:item.deliveryType,
+                        branchName:item.branchName,
+                        cancellationSettlementPending:item.cancellationSettlementPending,
                         method: order.method,
                         shippingAddress: item.shippingAddress,
                         refundStatus: item.refundStatus,
@@ -84,18 +93,16 @@ const DashOMTable = () => {
 
     const handleStatusChange = async (transactionDetailId, newStatus) => {
         try {
-            await axiosInstance.put(`/shipping/${transactionDetailId}/state`, {
-                transactionDetailId,
-                state: newStatus,
-            });
-            setOrders((prev) =>
-                prev.map((order) =>
-                    order.transactionDetailId === transactionDetailId ? { ...order, status: newStatus } : order
-                )
-            );
+            const line = orders.find(item=>item.transactionDetailId===transactionDetailId);
+            const codCompletion=newStatus==='COMPLETE' && line?.method?.toUpperCase()==='COD';
+            if(codCompletion && !window.confirm('Confirm that this delivery was received and its COD payment was collected?')) return;
+            if(newStatus==='CANCELLED' && !window.confirm('Approve cancellation? Handover will be blocked. Refund settlement remains pending until the refund workflow is agreed.')) return;
+            await axiosInstance.put(`/shipping/${transactionDetailId}/state`, {state:newStatus,paymentCollected:codCompletion});
+            await fetchOrders();
             setEditingStatusId(null);
-        } catch {
-            alert('Failed to update status');
+        } catch (error) {
+            alert(error.response?.data?.message || 'Failed to update status');
+            await fetchOrders();
         }
     };
 
@@ -137,7 +144,7 @@ const DashOMTable = () => {
                         className="bg-gray-100 px-4 py-2 rounded-full text-sm flex items-center"
                         onClick={() => setStatusFilterIdx((idx) => (idx + 1) % STATUS_FILTERS.length)}
                     >
-                        Status: {currentStatusFilter} <FaChevronDown className="ml-2 text-xs" />
+                        Status: {LABELS[currentStatusFilter] || currentStatusFilter} <FaChevronDown className="ml-2 text-xs" />
                     </button>
                 </div>
             </div>
@@ -150,22 +157,23 @@ const DashOMTable = () => {
                         <th className="py-3 font-medium">Item</th>
                         <th className="py-3 font-medium">Customer</th>
                         <th className="py-3 font-medium">Date</th>
-                        <th className="py-3 font-medium">Status</th>
+                        <th className="py-3 font-medium">Delivery Status</th>
+                        <th className="py-3 font-medium">Payment / Method</th>
                         <th className="py-3 font-medium text-right">Price</th>
                     </tr>
                 </thead>
                 <tbody>
                     {loading ? (
                         <tr>
-                            <td colSpan={6} className="py-8 text-center text-gray-400">Loading...</td>
+                            <td colSpan={7} className="py-8 text-center text-gray-400">Loading...</td>
                         </tr>
                     ) : error ? (
                         <tr>
-                            <td colSpan={6} className="py-8 text-center text-red-500">{error}</td>
+                            <td colSpan={7} className="py-8 text-center text-red-500">{error}</td>
                         </tr>
                     ) : filteredOrders.length === 0 ? (
                         <tr>
-                            <td colSpan={6} className="py-8 text-center text-gray-400">No orders found.</td>
+                            <td colSpan={7} className="py-8 text-center text-gray-400">No orders found.</td>
                         </tr>
                     ) : (
                         filteredOrders.map((order) => (
@@ -178,7 +186,7 @@ const DashOMTable = () => {
                                     {editingStatusId === order.transactionDetailId ? (
                                     <CustomStatusDropdown
                                     value={order.status}
-                                    options={STATUS_OPTIONS}
+                                    options={order.allowedNextStates}
                                     onChange={(newStatus) => handleStatusChange(order.transactionDetailId, newStatus)}
                                     onBlur={() => setEditingStatusId(null)}
                                     getStatusClass={getStatusClass}
@@ -186,12 +194,19 @@ const DashOMTable = () => {
                                     ) : (
                                         <span
                                             className={`px-3 py-1 text-sm rounded-full cursor-pointer ${getStatusClass(order.status)}`}
-                                            onClick={() => setEditingStatusId(order.transactionDetailId)}
-                                            title="Click to change status"
+                                            onClick={() => {if(order.allowedNextStates.length)setEditingStatusId(order.transactionDetailId);}}
+                                            title={order.allowedNextStates.length ? "Choose a permitted next step" : "No permitted transition"}
                                         >
-                                            {order.status}
+                                            {LABELS[order.status] || order.status}
                                         </span>
+
                                     )}
+                                </td>
+                                <td className="py-4"><div>{order.paymentStatus}</div><div className="text-xs">{order.method?.toLowerCase()==='vnpay'?'VNPay':order.method} · {order.deliveryType==='PICKUP'?'Pickup':'Ship'}</div><div className="text-xs">{order.branchName}</div>
+                                {order.pickupDeadline && <div className="text-xs">Pickup by: {new Date(order.pickupDeadline).toLocaleString()}</div>}
+                                {order.completionDescription && <div className="text-xs">{order.completionDescription}</div>}
+                                {order.status==='CANCELLATION_REQUESTED' && <div className="text-red-700 text-xs">Handover locked — cancellation under review</div>}
+                                {order.cancellationSettlementPending && <div className="text-red-700 text-xs">Refund settlement pending</div>}
                                 </td>
                                 <td className="py-4 text-right">{formatPrice(order.unitPrice)}</td>
                             </tr>

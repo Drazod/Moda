@@ -1,3 +1,4 @@
+const LABELS = {ORDERED:'Order Placed',PREPARING:'Preparing Order',SHIPPING:'Shipping',COMPLETE:'Completed',AWAITING_PICKUP:'Awaiting Pickup',CANCELLATION_REQUESTED:'Cancellation Requested',CANCELLED:'Cancelled',UNSUPPORTED:'Unsupported Order'};
 import { useState,useRef,useEffect } from "react";
 
 export default function CustomStatusDropdown({ value, options, onChange, onBlur, getStatusClass }) {
@@ -21,13 +22,13 @@ export default function CustomStatusDropdown({ value, options, onChange, onBlur,
         className={`px-3 py-1 text-sm rounded-full cursor-pointer ${getStatusClass(value)}`}
         onClick={() => setOpen((v) => !v)}
       >
-        {value}
+        {LABELS[value] || value}
       </span>
       {open && (
         <div className="absolute z-10 mt-1 bg-white border rounded shadow min-w-[120px]">
           {options.map((opt) => (
             <div
-              key={opt}
+              key={opt==='AWAITING_PICKUP'?'Reject cancellation':opt==='CANCELLED'?'Approve cancellation':LABELS[opt] || opt}
               className={`px-3 py-1 text-sm rounded-full cursor-pointer m-1 ${getStatusClass(opt)} ${opt === value ? "ring-2 ring-black/20" : ""}`}
               onClick={() => {
                 if (opt !== value) onChange(opt);
@@ -35,7 +36,7 @@ export default function CustomStatusDropdown({ value, options, onChange, onBlur,
                 if (onBlur) onBlur();
               }}
             >
-              {opt}
+              {opt==='AWAITING_PICKUP'?'Reject cancellation':opt==='CANCELLED'?'Approve cancellation':LABELS[opt] || opt}
             </div>
           ))}
         </div>
