@@ -17,8 +17,10 @@ export default function OrderStatusCard({ items = [] }) {
       {selected && <OrderDialog title={`Order ${selected.id}`} small onClose={() => setSelected(null)}>
         <p className="font-semibold mb-3 text-[#514787]">{selected.item} x{selected.quantity}</p>
         <p className="mb-4">{selected.date} · {selected.price}</p>
-        <p>Current Order Status: <strong>{selected.status}</strong></p>
-        <p className="text-sm mt-3 text-gray-600">Status applies to this delivery line.</p>
+        <p>Delivery Status: <strong>{selected.status}</strong></p>
+        <p className="mt-3">Payment Status: <strong>{selected.paymentStatus || 'Unverified'}</strong></p>
+        {selected.pickupDeadline && <p className="mt-3">Pickup by: {new Date(selected.pickupDeadline).toLocaleString()}</p>}
+        {selected.completionDescription && <p className="mt-3">{selected.completionDescription}</p>}
       </OrderDialog>}
     </section>
   );

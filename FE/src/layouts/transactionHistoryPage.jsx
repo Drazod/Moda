@@ -37,6 +37,8 @@ export default function TransactionHistoryPage() {
             totalPrice: transaction.price,
             pointsUsed: transaction.pointsUsed || 0,
             method: transaction.method,
+            paymentStatus: transaction.paymentStatus,
+            cancellationSettlementPending: transaction.cancellationSettlementPending,
             couponCode: transaction.couponCode,
             subtotal: transaction.subtotal,
             voucherDiscount: transaction.voucherDiscount,
@@ -131,6 +133,8 @@ export default function TransactionHistoryPage() {
           totalPrice: transaction.price,
             pointsUsed: transaction.pointsUsed || 0,
             method: transaction.method,
+            paymentStatus: transaction.paymentStatus,
+            cancellationSettlementPending: transaction.cancellationSettlementPending,
             couponCode: transaction.couponCode,
           canRefundAny: transaction.canRefundAny,
           items: transaction.items.map(item => ({
@@ -204,7 +208,7 @@ export default function TransactionHistoryPage() {
               const truncatedSummary = itemsSummary.length > 50 ? itemsSummary.substring(0, 50) + '...' : itemsSummary;
               
               return (
-                <div key={order.orderId || idx} className="border-b border-[#e6dac4]">
+                <div key={order.orderId || idx} className="">
                   {/* Order Summary Row */}
                   <div role="button" tabIndex={0} aria-haspopup="dialog" aria-label={`View Order ${order.orderId}`}
                     onClick={() => setActiveOrderId(order.orderId)}
@@ -222,16 +226,17 @@ export default function TransactionHistoryPage() {
                       {order.pointsUsed > 0 && <div className="text-xs font-medium mt-1">Points used: {order.pointsUsed.toLocaleString("en-US")}</div>}
                     </div>
                     <div className="text-base">
-                      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                        order.items.every(item => item.state === 'COMPLETE') ? 'bg-green-100 text-green-800' :
-                        order.items.some(item => item.state === 'SHIPPING') ? 'bg-blue-100 text-blue-800' :
-                        order.items.some(item => item.state === 'ORDERED') ? 'bg-yellow-100 text-yellow-800' :
-                        'bg-gray-100 text-gray-800'
-                      }`}>
-                        {order.items.every(item => item.state === 'COMPLETE') ? 'COMPLETE' :
-                         order.items.some(item => item.state === 'SHIPPING') ? 'SHIPPING' :
-                         order.items.some(item => item.state === 'ORDERED') ? 'ORDERED' : 'PENDING'}
-                      </span>
+                      <div className="flex flex-col items-start gap-2">
+                        {(order.items.every(item => item.state === 'COMPLETE') ? ['Completed'] :
+                          [...new Set(order.items.map(item => item.deliveryStatus || item.state))].sort((a, b) => (a === 'Order Placed' ? -1 : b === 'Order Placed' ? 1 : 0))
+                        ).map(label => (
+                          <span key={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${
+                            label === 'Awaiting Pickup' ? 'bg-[#e9e3f0] text-[#514787]' :
+                            label === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                          }`}>{label === 'Awaiting Pickup' ? `(${label})` : label}</span>
+                        ))}
+                      </div>
+                      <p className="text-xs mt-2 text-[#59564d]">{order.items[0]?.paymentStatusLabel || order.paymentStatus || 'Unverified'}</p>
                     </div>
                     <div className="text-base text-[#434237]">
                       <div className="text-sm">{order.date}</div>
@@ -245,7 +250,16 @@ export default function TransactionHistoryPage() {
                       <div className="mb-5 space-y-1">
                         <p>{order.date} · {order.time}</p>
                         <p>Payment method: <strong>{order.method?.toLowerCase() === 'vnpay' ? 'VNPay' : order.method || 'Unavailable'}</strong></p>
+                        <p>Payment Status: <strong>{order.items[0]?.paymentStatusLabel || order.paymentStatus || 'Unverified'}</strong></p>
                         <p>Total Price: <strong>{order.totalPrice}</strong></p>
+                        {order.items[0]?.pickupDeadline && <p>Pickup by: <strong>{new Date(order.items[0].pickupDeadline).toLocaleString()}</strong> (72 hours after confirmed payment)</p>}
+                        {order.items[0]?.canCancel && <button className="text-[#8a2929] underline" onClick={async()=>{
+                          if(!window.confirm('Request cancellation of this entire Pickup order? Store handover will be locked during review.'))return;
+                          try {await axiosInstance.post(`/order/${String(order.orderId).replace('#','')}/cancellation`,{});window.location.reload();}
+                          catch(error){window.alert(error.response?.data?.message || 'Could not request cancellation');}
+                        }}>Request cancellation</button>}
+                        {order.items.some(item=>item.state==='CANCELLATION_REQUESTED') && <p className="text-[#8a2929]">Cancellation under review. Store handover is locked.</p>}
+                        {order.cancellationSettlementPending && <p>Cancelled. Refund settlement pending; payment has not been refunded.</p>}
                         {order.pointsUsed > 0 && <p>Points used: <strong>{order.pointsUsed.toLocaleString('en-US')}</strong></p>}
                         {order.couponCode && <p>Voucher: {order.couponCode}</p>}
                         {order.subtotal != null && <p>Subtotal: {order.subtotal.toLocaleString('en-US')} VND</p>}
@@ -256,7 +270,7 @@ export default function TransactionHistoryPage() {
                         <div className=""></div>
                         <div className="">Item</div>
                         <div className="min-w-0">Details</div>
-                        <div className="text-center">Order Status</div>
+                        <div className="text-center">Delivery Status</div>
                         <div className="text-center">Qty</div>
                         <div className="text-center">Refunded</div>
                         <div className="text-right pr-4">Unit Price</div>
@@ -278,7 +292,7 @@ export default function TransactionHistoryPage() {
                               {item.deliveryAddress && <div className="text-xs text-gray-600">{item.deliveryAddress}</div>}
                               {item.color && <div className="text-xs text-gray-600">Color: {item.color}</div>}
                             </div>
-                            <div className="text-center text-[#434237]">{item.state || "Unknown"}</div>
+                            <div className="text-center text-[#434237]">{item.deliveryStatus || item.state || "Unknown"}{item.completionDescription && <p className="text-xs">{item.completionDescription}</p>}</div>
                             <div className="text-center text-[#434237]">
                               {quantity}
                             </div>
@@ -324,18 +338,14 @@ export default function TransactionHistoryPage() {
             {transactions.length === 0 && (
               <div className="py-8 text-center text-gray-500">No transactions found.</div>
             )}
-            {/* Pagination dots (dynamic) */}
             {pageCount > 1 && (
-              <div className="flex justify-center py-3">
-                {Array.from({ length: pageCount }).map((_, i) => (
-                  <button
-                    key={i}
-                    className={`inline-block w-2 h-2 mx-1 rounded-full transition ${i === page ? 'bg-[#23211A]' : 'bg-[#fff] opacity-60'}`}
-                    onClick={() => setPage(i)}
-                    aria-label={`Go to page ${i + 1}`}
-                  />
-                ))}
-              </div>
+              <nav aria-label="Transaction history pages" className="flex items-center justify-center gap-4 py-3">
+                <button aria-label="Previous page" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}
+                  className="h-11 w-11 rounded-full bg-[#434237] text-white text-2xl disabled:opacity-40">←</button>
+                <span aria-live="polite">{page + 1} / {pageCount}</span>
+                <button aria-label="Next page" disabled={page >= pageCount - 1} onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))}
+                  className="h-11 w-11 rounded-full bg-[#434237] text-white text-2xl disabled:opacity-40">→</button>
+              </nav>
             )}
           </div>
             </>

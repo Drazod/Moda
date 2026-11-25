@@ -130,7 +130,10 @@ export default function ProfilePage() {
               item: `${item.clothesName} (${item.size})`,
               date: (typeof tx.date === 'string' && tx.date.includes(',')) ? tx.date.split(',')[1].trim() : tx.date,
               price: item.unitPrice,
-              status: item.state || 'unknown',
+              status: item.deliveryStatus || item.state || 'unknown',
+              paymentStatus: item.paymentStatusLabel,
+              pickupDeadline: item.pickupDeadline,
+              completionDescription:item.completionDescription,
               quantity: item.originalQuantity,
             }))
           )}
