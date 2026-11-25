@@ -1,3 +1,4 @@
+import { assertCartFlow } from './fulfillmentPolicy.services';
 import crypto from 'crypto';
 import { validateCoupon, heldDiscount } from './coupon.services';
 import { availableStocks } from './reservation.services';
@@ -67,6 +68,7 @@ export function fail(message: string, status = 400): never { throw Object.assign
 export async function quote(tx: Prisma.TransactionClient, cart: Cart, address: string, couponCode: string, pointsUsed: number, paymentRef?: string) {
   if (cart.state !== 'PENDING' || !cart.items.length) fail('Cart is empty or already submitted', 409);
   if (!Number.isSafeInteger(pointsUsed) || pointsUsed < 0 || address.length > 1024) fail('Invalid order details');
+  assertCartFlow(cart.items, 'VNPAY');
   let subtotal = 0;
   for (const item of cart.items) {
     if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0 || item.Size.clothesId !== item.ClothesId || !['ship', 'pickup'].includes(item.fulfillmentMethod)) fail('Invalid cart item');

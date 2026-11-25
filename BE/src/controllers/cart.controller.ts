@@ -1,3 +1,4 @@
+import { assertCartFlow } from '../services/fulfillmentPolicy.services';
 import { Request, Response } from "express";
 import { prisma } from ".."; 
 import { State } from "@prisma/client";
@@ -139,6 +140,7 @@ export const placeOrder = async (req: Request, res: Response) => {
       if (!cart || cart.userId !== userId) fail(404, 'Cart not found');
       if (cart!.state !== State.PENDING) fail(409, 'This cart has already been submitted');
       if (!cart!.items.length) fail(400, 'Cannot place order with empty cart');
+      assertCartFlow(cart!.items, 'COD');
       if (cart!.items.some(item => item.fulfillmentMethod === 'ship') && !address) fail(400, 'A delivery address is required');
       let subtotal = 0;
       for (const item of cart!.items) {
@@ -158,7 +160,7 @@ export const placeOrder = async (req: Request, res: Response) => {
       const claim = await tx.cart.updateMany({ where: { id: cartId, userId, state: State.PENDING }, data: { state: State.ORDERED } });
       if (claim.count !== 1) fail(409, 'This cart has already been submitted');
       const transaction = await tx.transaction.create({ data: {
-        userId, subtotal, voucherDiscount: subtotal - discounted, pointsUsed, amount: Math.round(discounted - pointsUsed), method: 'COD', couponCode: couponCode || null,
+        userId, fulfillmentPolicyVersion: 1, paymentStatus: 'PAYMENT_DUE', subtotal, voucherDiscount: subtotal - discounted, pointsUsed, amount: Math.round(discounted - pointsUsed), method: 'COD', couponCode: couponCode || null,
       } });
       if (pointsUsed > 0) await spendPointsTx(tx, { userId, transactionId: transaction.id, pointsToUse: pointsUsed });
       if (couponCode) await consumeCoupon(tx, userId, couponCode, transaction.id, subtotal);
@@ -257,13 +259,17 @@ async function mutateItem(req: Request, res: Response, mode: 'add' | 'update' | 
       const clothes = await tx.clothes.findUnique({ where: { id: clothesId } });
       if (!clothes || !Number.isSafeInteger(sizeId)) throw Object.assign(new Error('Invalid product or size'), { status: 400 });
       const method = body.fulfillmentMethod ?? item?.fulfillmentMethod ?? 'ship';
-      const source = body.sourceBranchId !== undefined ? body.sourceBranchId || null : item?.sourceBranchId || null;
+      const warehouse = method === 'ship' ? await tx.branch.findFirst({where:{code:'ONLINE-WH',isActive:true}}) : null;
+      if (method === 'ship' && !warehouse) throw Object.assign(new Error('Online warehouse is unavailable. Please choose Pickup.'), {status:409});
+      const source = method === 'ship' ? warehouse!.id : null;
       const pickup = body.pickupBranchId !== undefined ? body.pickupBranchId || null : item?.pickupBranchId || null;
+      const otherItems = await tx.cartItem.findMany({where:{cartId:cart.id,...(item?{id:{not:item.id}}:{})}});
+      assertCartFlow([...otherItems,{fulfillmentMethod:method,pickupBranchId:method==='pickup'?pickup:null}]);
       if (!item && mode === 'add') item = await tx.cartItem.findFirst({ where: { cartId: cart.id, ClothesId: clothesId, sizeId, fulfillmentMethod: method, sourceBranchId: source, pickupBranchId: pickup } });
       const quantity = mode === 'add' && !id ? (item?.quantity || 0) + (body.quantity ?? 1) : body.quantity ?? item?.quantity;
       if (!Number.isSafeInteger(quantity) || quantity <= 0) throw Object.assign(new Error('Invalid quantity'), { status: 400 });
       const data = { quantity, totalprice: clothes.price * quantity, fulfillmentMethod: method,
-        sourceBranchId: source, pickupBranchId: pickup, needsTransfer: body.needsTransfer ?? item?.needsTransfer ?? false,
+        sourceBranchId: source, pickupBranchId: method === 'pickup' ? pickup : null, needsTransfer: false,
         allocationNote: body.allocationNote ?? item?.allocationNote ?? null,
         estimatedDate: body.estimatedDate ? new Date(body.estimatedDate) : item?.estimatedDate ?? null };
       const changed = item ? await tx.cartItem.update({ where: { id: item.id }, data, include: CART_ITEM_INCLUDE })

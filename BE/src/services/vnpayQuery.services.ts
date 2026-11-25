@@ -1,3 +1,4 @@
+import { expirePickupOrders } from './fulfillmentPolicy.services';
 import crypto from 'crypto';
 import axios from 'axios';
 import { config, vnpayDate } from './vnpay.services';
@@ -39,6 +40,7 @@ export function startReservationWorker(prisma: any, settle: (params: Record<stri
         await prisma.vnpayPayment.updateMany({where:{txnRef:payment.txnRef,status:'PENDING'},data:{lastCheckedAt:new Date()}});
       }
       await cleanupReservations(prisma);
+      await expirePickupOrders(prisma);
     }catch { console.error('Reservation maintenance deferred; resources retained safely'); }
     finally {running=false;}
   };

@@ -106,7 +106,10 @@ export async function settle(params: Record<string, string>, source = 'IPN') {
       if (claim.count !== 1) fail('Cart was already submitted', 409);
       const subtotal = cart.items.reduce((sum, item) => sum + item.Clothes.price * item.quantity, 0);
       const voucherDiscount = subtotal - current.pointsUsed - amount;
-      const order = await tx.transaction.create({ data: { userId: current.userId, amount, subtotal, voucherDiscount,
+      const paidAt = new Date();
+      const pickup = cart.items.every(item => item.fulfillmentMethod === 'pickup');
+      const order = await tx.transaction.create({ data: { userId: current.userId, fulfillmentPolicyVersion:1,
+        paymentStatus:'PAID', paidAt, pickupDeadline:pickup?new Date(paidAt.getTime()+72*3600000):null, amount, subtotal, voucherDiscount,
         pointsUsed: current.pointsUsed, method: 'vnpay', couponCode: current.couponCode || null } });
       if (current.couponCode) await consumeCoupon(tx, current.userId, current.couponCode, order.id, subtotal, current.txnRef);
       // Legacy settlement selected stocksFor(tx, item) again and decremented Stock/Size
@@ -122,19 +125,13 @@ export async function settle(params: Record<string, string>, source = 'IPN') {
           await tx.transactionDetail.create({ data: { transactionId: order.id, clothesId: item.ClothesId,
             sizeId: item.sizeId, quantity, price: item.Clothes.price,
             shipping: { create: { userId: current.userId, address: item.fulfillmentMethod === 'pickup' ? stock.branch.address : current.address,
-              branchId: stock.branchId, type: item.fulfillmentMethod === 'pickup' ? 'PICKUP' : 'SHIP', State: 'ORDERED' } } } });
+              branchId: stock.branchId, type: item.fulfillmentMethod === 'pickup' ? 'PICKUP' : 'SHIP', State: item.fulfillmentMethod === 'pickup' ? 'AWAITING_PICKUP' : 'ORDERED' } } } });
           remaining -= quantity;
         }
         if (remaining) fail('Not enough stock after payment', 409);
-        // Delivery choices can split one product/size into several cart lines.
-        // Ownership is unique per order, so accumulate those quantities atomically.
-        await tx.inventory.upsert({
-          where: { userId_clothesId_sizeId_sourceReference: { userId: current.userId,
-            clothesId: item.ClothesId, sizeId: item.sizeId, sourceReference: String(order.id) } },
-          create: { userId: current.userId, clothesId: item.ClothesId, sizeId: item.sizeId,
-            quantity: item.quantity, source: 'STORE', sourceReference: String(order.id) },
-          update: { quantity: { increment: item.quantity } },
-        });
+        // Legacy settlement granted ownership here with tx.inventory.upsert and
+        // update: { quantity: { increment: item.quantity } }. That now runs in
+        // updateShippingState on confirmed handover; Paid alone is not delivery.
       }
       await addPointsFromPaymentTx(tx, { userId: current.userId, transactionId: order.id, amountPaid: amount });
       await tx.notice.create({ data: { title: 'Your order has been placed', subtitle: `Order #${order.id}`,

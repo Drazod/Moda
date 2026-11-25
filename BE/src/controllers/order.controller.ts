@@ -1,3 +1,4 @@
+import { deliveryView } from '../services/fulfillmentPolicy.services';
 import { Request, Response } from "express";
 import { prisma } from "..";
 
@@ -31,7 +32,7 @@ export const getOrderListForAdmin = async (req: Request, res: Response) => {
         user: true,
         transactionDetails: {
           include: {
-            shipping: true,
+            shipping: { include: { branch: { select: { name:true } } } },
             clothes: true,
             size: true,
             refunds: {
@@ -97,8 +98,10 @@ export const getOrderListForAdmin = async (req: Request, res: Response) => {
             refundStatus: refundStatus,
             latestRefundReason: latestRefund?.reason || null,
             latestRefundAdminNote: latestRefund?.adminNote || null,
-            state: itemState,
+            ...deliveryView(t, td.shipping),
+            deliveryType: td.shipping?.type,
             shippingAddress: td.shipping?.address || 'N/A',
+            branchName: td.shipping?.branch?.name || null,
             branchId: td.shipping?.branchId || null
           };
         });
@@ -130,6 +133,8 @@ export const getOrderListForAdmin = async (req: Request, res: Response) => {
           date,
           time,
           price: formatPrice(t.amount),
+          paymentStatus: t.paymentStatus,
+          pickupDeadline:t.pickupDeadline,
           method: t.method
         };
       })

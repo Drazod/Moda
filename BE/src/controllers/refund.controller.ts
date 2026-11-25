@@ -36,6 +36,7 @@ export const requestRefund = async (req: Request, res: Response) => {
 
     // Check if order is completed (can only refund completed orders)
     const shipping = transactionDetail.shipping;
+    if (shipping?.type === 'PICKUP') return res.status(400).json({ message: 'Pickup returns are not supported. Request cancellation before collection and within the pickup deadline.' });
     if (!shipping || shipping.State !== 'COMPLETE') {
       return res.status(400).json({ message: 'Can only refund items from completed orders' });
     }
@@ -212,13 +213,15 @@ export const processRefundRequest = async (req: Request, res: Response) => {
       where: { id: parseInt(refundId) },
       include: {
         user: true,
-        transactionDetail: true
+        transactionDetail: { include: { shipping: true } }
       }
     });
 
     if (!refund) {
       return res.status(404).json({ message: 'Refund request not found' });
     }
+
+    if (status === 'APPROVED' && refund.transactionDetail.shipping?.type === 'PICKUP') return res.status(409).json({message:'Pickup refunds use cancellation settlement; this legacy refund action is not supported.'});
 
     if (refund.status !== 'PENDING') {
       return res.status(400).json({ message: 'Can only process pending refund requests' });

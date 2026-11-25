@@ -327,6 +327,15 @@ model VnpayPayment {
 }
 
 model Transaction {
+  fulfillmentPolicyVersion Int @default(0)
+  paymentStatus String @default("UNKNOWN") @db.VarChar(24)
+  paidAt DateTime?
+  pickupDeadline DateTime?
+  cancellationRequestedAt DateTime?
+  cancellationReason String? @db.VarChar(1024)
+  cancellationSettlementPending Boolean @default(false)
+  @@index([pickupDeadline])
+
   id                 Int                 @id @default(autoincrement())
   subtotal           Int?
   voucherDiscount    Int?
@@ -355,6 +364,11 @@ enum State {
   PENDING
   SHIPPING
   COMPLETE
+  PREPARING
+  AWAITING_PICKUP
+  CANCELLATION_REQUESTED
+  CANCELLED
+  UNSUPPORTED
 }
 
 enum Type {

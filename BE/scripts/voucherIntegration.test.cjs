@@ -8,10 +8,12 @@ const proxy=new Proxy({}, {get:(_,key)=>key==='$transaction'?async fn=>fn(active
 const load=Module._load;Module._load=function(request,parent,...rest){if(request==='..'&&/controllers/.test(parent?.filename||''))return {prisma:proxy};return load.call(this,request,parent,...rest)};
 const coupon=require('../src/services/coupon.services.ts');const reservation=require('../src/services/reservation.services.ts');
 const pay=require('../src/controllers/vnpay.controller.ts');const cod=require('../src/controllers/cart.controller.ts');const quote=require('../src/services/vnpay.services.ts');
+const fulfillment=require('../src/services/fulfillmentPolicy.services.ts');
+const shipping=require('../src/controllers/shipping.controller.ts');
 Object.assign(process.env,{VNPAY_TMN_CODE:'TEST',VNPAY_HASH_SECRET:'integration-test-only',VNPAY_PAYMENT_URL:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',VNPAY_RETURN_URL:'https://example.test/vnpay/payment-return',VNPAY_FRONTEND_URL:'https://example.test'});
 const response=()=>({code:200,status(n){this.code=n;return this},json(body){this.body=body;return this}});
 async function fixture(tx){
- const tag=Date.now()+'-'+Math.random().toString(36).slice(2);const branch=await tx.branch.findFirstOrThrow({where:{isActive:true}});
+ const tag=Date.now()+'-'+Math.random().toString(36).slice(2);const branch=await tx.branch.findFirstOrThrow({where:{isActive:true,code:'ONLINE-WH'}});
  const user=await tx.user.create({data:{name:'Voucher rollback test',email:tag+'@rollback.test',password:'unused',phone:'0',address:'Test',points:10000}});
  const other=await tx.user.create({data:{name:'Other rollback test',email:tag+'-other@rollback.test',password:'unused',phone:'0',address:'Test'}});
  const category=await tx.category.create({data:{name:tag}});const product=await tx.clothes.create({data:{name:tag,description:'rollback fixture',price:200000,categoryId:category.id}});
@@ -111,3 +113,80 @@ test('maintenance rechecks expiry after lock and cannot release a renewed cart',
  await reservation.cleanupReservations({cart:{findMany:async()=>[{id:1}]},$transaction:async fn=>fn(tx)});
  assert.equal(released,false);
 });
+
+test('cart flow rejects mixed methods, pickup stores and pickup COD',()=>{
+ assert.throws(()=>fulfillment.assertCartFlow([{fulfillmentMethod:'ship'},{fulfillmentMethod:'pickup',pickupBranchId:2}]),/separate orders/);
+ assert.throws(()=>fulfillment.assertCartFlow([{fulfillmentMethod:'pickup',pickupBranchId:2},{fulfillmentMethod:'pickup',pickupBranchId:3}]),/only one store/);
+ assert.throws(()=>fulfillment.assertCartFlow([{fulfillmentMethod:'pickup',pickupBranchId:2}],'COD'),/requires VNPay/);
+});
+test('COD state machine enforces preparation, collection and idempotent completion',()=>rollback(async(tx,f)=>{
+ const placed=response();await cod.placeOrder({user:{id:f.user.id},params:{id:String(f.cart.id)},body:{address:'Test'}},placed);
+ assert.equal(placed.code,201,JSON.stringify(placed.body));const orderId=placed.body.order.id;
+ const detail=await tx.transactionDetail.findFirstOrThrow({where:{transactionId:orderId}});
+ const step=async(state,paymentCollected)=>{const res=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state,paymentCollected}},res);return res;};
+ assert.equal((await step('COMPLETE',true)).code,409);
+ assert.equal((await step('PREPARING')).code,200);assert.equal((await step('SHIPPING')).code,200);
+ assert.equal((await step('COMPLETE',false)).code,400);assert.equal((await step('COMPLETE',true)).code,200);
+ assert.equal((await step('COMPLETE',true)).code,409);
+ assert.equal((await tx.transaction.findUnique({where:{id:orderId}})).paymentStatus,'PAID');
+ assert.equal(await tx.pointHistory.count({where:{transactionId:orderId,type:'EARNED_PAYMENT'}}),1);
+ assert.equal((await tx.inventory.findFirst({where:{sourceReference:String(orderId),userId:f.user.id}})).quantity,1);
+}));
+async function pickupOrder(tx,f){
+ const branch=await tx.branch.findFirstOrThrow({where:{isActive:true,code:{not:'ONLINE-WH'}}});
+ await tx.stock.update({where:{id:f.stock.id},data:{branchId:branch.id}});
+ await tx.cartItem.update({where:{id:f.item.id},data:{fulfillmentMethod:'pickup',pickupBranchId:branch.id,sourceBranchId:null}});
+ await reservation.reserveCart(tx,f.cart.id);
+ const res=response();await pay.createPayment({user:{id:f.user.id},body:{orderId:f.cart.id,address:'',pointsUsed:0},headers:{origin:'https://example.test'},socket:{remoteAddress:'127.0.0.1'}},res);
+ assert.equal(res.code,200,JSON.stringify(res.body));
+ await pay.settle({vnp_TxnRef:res.body.txnRef,vnp_Amount:'20000000',vnp_ResponseCode:'00',vnp_TransactionStatus:'00',vnp_TransactionNo:'987654'});
+ const payment=await tx.vnpayPayment.findUniqueOrThrow({where:{txnRef:res.body.txnRef}});assert.equal(payment.status,'SUCCEEDED');
+ return tx.transaction.findUniqueOrThrow({where:{id:payment.transactionId},include:{transactionDetails:{include:{shipping:true}}}});
+}
+test('Pickup starts 72h on verified settlement and grants ownership only on handover',()=>rollback(async(tx,f)=>{
+ const order=await pickupOrder(tx,f);
+ assert.equal(order.pickupDeadline-order.paidAt,72*3600000);assert.equal(order.transactionDetails[0].shipping.State,'AWAITING_PICKUP');
+ assert.equal(await tx.inventory.count({where:{userId:f.user.id}}),0);
+ const res=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(order.transactionDetails[0].id)},body:{state:'COMPLETE'}},res);
+ assert.equal(res.code,200,JSON.stringify(res.body));
+ const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{}},cancel);assert.equal(cancel.code,409);
+}));
+test('Pickup expiry retains stock; cancellation review survives deadline and blocks handover',()=>rollback(async(tx,f)=>{
+ const order=await pickupOrder(tx,f);const detail=order.transactionDetails[0];
+ const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{reason:'Changed mind'}},cancel);assert.equal(cancel.code,201,JSON.stringify(cancel.body));
+ await tx.transaction.update({where:{id:order.id},data:{pickupDeadline:new Date(0)}});
+ await fulfillment.expirePickupOrders(proxy);
+ assert.equal((await tx.shipping.findUnique({where:{id:detail.shipping.id}})).State,'CANCELLATION_REQUESTED');
+ const complete=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state:'COMPLETE'}},complete);assert.equal(complete.code,409);
+ const reject=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state:'AWAITING_PICKUP'}},reject);assert.equal(reject.code,200,JSON.stringify(reject.body));
+ assert.equal((await tx.shipping.findUnique({where:{id:detail.shipping.id}})).State,'UNSUPPORTED');
+ assert.equal((await tx.stock.findUnique({where:{id:f.stock.id}})).quantity,0);
+}));
+test('branch manager cannot update deliveries of another branch',()=>rollback(async(tx,f)=>{
+ const placed=response();await cod.placeOrder({user:{id:f.user.id},params:{id:String(f.cart.id)},body:{address:'Test'}},placed);
+ const detail=await tx.transactionDetail.findFirstOrThrow({where:{transactionId:placed.body.order.id}});
+ const res=response();await shipping.updateShippingState({user:{id:f.other.id,role:'ADMIN'},params:{id:String(detail.id)},body:{state:'PREPARING'}},res);assert.equal(res.code,403);
+}));
+
+test('Pickup cancellation approval stays Paid and pending settlement, never Refunded',()=>rollback(async(tx,f)=>{
+ const order=await pickupOrder(tx,f), detail=order.transactionDetails[0];
+ const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{}},cancel);assert.equal(cancel.code,201);
+ const before=(await tx.user.findUnique({where:{id:f.user.id}})).points;
+ const approved=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state:'CANCELLED'}},approved);assert.equal(approved.code,200,JSON.stringify(approved.body));
+ const updated=await tx.transaction.findUnique({where:{id:order.id}});assert.equal(updated.paymentStatus,'PAID');assert.equal(updated.cancellationSettlementPending,true);
+ assert.equal((await tx.user.findUnique({where:{id:f.user.id}})).points,before);
+ assert.equal((await tx.shipping.findUnique({where:{id:detail.shipping.id}})).State,'CANCELLED');
+}));
+test('backend cart mutation rejects mixed delivery before changing rows or holds',()=>rollback(async(tx,f)=>{
+ await reservation.reserveCart(tx,f.cart.id);
+ const branch=await tx.branch.findFirstOrThrow({where:{code:{not:'ONLINE-WH'},isActive:true}});
+ const res=response();await cod.addCartItemToCart({user:{id:f.user.id},body:{cakeId:f.item.ClothesId,sizeId:f.size.id,quantity:1,fulfillmentMethod:'pickup',pickupBranchId:branch.id}},res);
+ assert.equal(res.code,409,JSON.stringify(res.body));assert.match(res.body.message,/separate orders/);
+ assert.equal(await tx.cartItem.count({where:{cartId:f.cart.id}}),1);
+ assert.equal(await tx.stockReservation.count({where:{cartId:f.cart.id,status:'ACTIVE'}}),1);
+}));
+test('ship allocation cannot fall back to physical store inventory',()=>rollback(async(tx,f)=>{
+ const branch=await tx.branch.findFirstOrThrow({where:{code:{not:'ONLINE-WH'},isActive:true}});
+ await tx.stock.update({where:{id:f.stock.id},data:{branchId:branch.id}});
+ await assert.rejects(reservation.reserveCart(tx,f.cart.id),/Online warehouse/);
+}));

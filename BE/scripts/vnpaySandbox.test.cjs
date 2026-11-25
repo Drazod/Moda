@@ -41,7 +41,7 @@ beforeEach(() => {
     cart: { findUnique: async () => cart, findUniqueOrThrow: async () => cart, update: async ({data})=>Object.assign(cart,data), updateMany: async () => ({ count: 1 }) },
     stockReservation: { count:async()=>holds.filter(h=>h.status==='ACTIVE').length, findMany:async()=>holds.filter(h=>h.status==='ACTIVE'), groupBy:async()=>[], aggregate:async()=>({_sum:{quantity:0}}), create:async({data})=>{const h={id:holds.length+1,status:'ACTIVE',...data};holds.push(h);return h;},updateMany:async({where,data})=>{holds.filter(h=>h.status===where.status).forEach(h=>Object.assign(h,data));return {count:1};} },
     couponRedemption: {updateMany:async()=>({count:0})},
-    stock: { findUniqueOrThrow:async()=>({id:1,branchId:1,branch:{address:'Store'}}), findMany: async () => [{ id: 1, quantity: 10, branchId: 1, branch: { code: 'ONLINE-WH', address: 'Store' } }], updateMany: async () => ({ count: 1 }) },
+    stock: { findUniqueOrThrow:async()=>({id:1,branchId:1,branch:{address:'Store',code:'ONLINE-WH'}}), findMany: async () => [{ id: 1, quantity: 10, branchId: 1, branch: { code: 'ONLINE-WH', address: 'Store' } }], updateMany: async () => ({ count: 1 }) },
     size: { updateMany: async () => ({ count: 1 }) },
     user: { findUnique: async () => ({ points: 10000 }), update: async () => ({}), updateMany: async () => ({ count: 1 }) },
     transaction: { create: async () => ({ id: ++orders }) },

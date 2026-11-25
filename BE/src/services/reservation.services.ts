@@ -1,3 +1,4 @@
+import { assertCartFlow } from './fulfillmentPolicy.services';
 import type { Prisma } from '@prisma/client';
 type Tx = Prisma.TransactionClient;
 const fail = (message: string, status = 409): never => { throw Object.assign(new Error(message), { status }); };
@@ -13,7 +14,7 @@ export async function guardCartMutation(tx: Tx, cartId: number) {
 
 export async function availableStocks(tx: Tx, item: any, excludeCart = true) {
   const stocks = await tx.stock.findMany({ where: { sizeId: item.sizeId, quantity: { gt: 0 }, branch: {
-    isActive: true, ...(item.fulfillmentMethod === 'pickup' ? { id: item.pickupBranchId, code: { not: 'ONLINE-WH' } } : {}),
+    isActive: true, ...(item.fulfillmentMethod === 'pickup' ? { id: item.pickupBranchId, code: { not: 'ONLINE-WH' } } : { code: 'ONLINE-WH' }),
   } }, include: { branch: true }, orderBy: { branchId: 'asc' } });
   const held = await tx.stockReservation.groupBy({ by: ['stockId'], where: { status: 'ACTIVE', stockId: { in: stocks.map(s => s.id) },
     ...(excludeCart ? { cartId: { not: item.cartId } } : { cartItemId: { not: item.id } }) }, _sum: { quantity: true } });
@@ -28,6 +29,7 @@ export async function reserveCart(tx: Tx, cartId: number) {
   await lockCart(tx, cartId);
   let cart = await tx.cart.findUniqueOrThrow({ where: { id: cartId }, include: { items: { include: { Size: true }, orderBy: [{ sizeId: 'asc' }, { id: 'asc' }] } } });
   if (cart.state !== 'PENDING') fail('Cart already submitted');
+  assertCartFlow(cart.items);
   // Serialize all allocation for a size, including multiple branch stocks.
   for (const sizeId of [...new Set(cart.items.map(i => i.sizeId))]) await tx.$queryRaw`SELECT id FROM Size WHERE id = ${sizeId} FOR UPDATE`;
   const expiresAt = cart.reservationExpiresAt && cart.reservationExpiresAt > new Date() ? cart.reservationExpiresAt : new Date(Date.now() + 24 * 3600000);
@@ -44,7 +46,7 @@ export async function reserveCart(tx: Tx, cartId: number) {
       remaining -= quantity;
       if (!remaining) break;
     }
-    if (remaining) fail('Not enough unreserved stock at the selected location');
+    if (remaining) fail(item.fulfillmentMethod === 'ship' ? 'Online warehouse has insufficient unreserved stock. Please choose Pickup or reduce quantity.' : 'Not enough unreserved stock at the selected store.');
   }
   return expiresAt;
 }
@@ -62,6 +64,9 @@ export async function consumeReservations(tx: Tx, cartId: number) {
   const held = await assertReservations(tx, cart);
   for (const sizeId of [...new Set(held.map(h => h.sizeId))].sort((a,b) => a-b)) await tx.$queryRaw`SELECT id FROM Size WHERE id = ${sizeId} FOR UPDATE`;
   for (const hold of held) {
+    const allocation=await tx.stock.findUniqueOrThrow({where:{id:hold.stockId},include:{branch:true}});
+    const item=cart.items.find(i=>i.id===hold.cartItemId);
+    if(!item || (item.fulfillmentMethod==='ship' ? allocation.branch.code!=='ONLINE-WH' : allocation.branchId!==item.pickupBranchId)) fail('Stock allocation requires reconciliation');
     const stock = await tx.stock.updateMany({ where: { id: hold.stockId, quantity: { gte: hold.quantity } }, data: { quantity: { decrement: hold.quantity } } });
     const size = await tx.size.updateMany({ where: { id: hold.sizeId, quantity: { gte: hold.quantity } }, data: { quantity: { decrement: hold.quantity } } });
     if (stock.count !== 1 || size.count !== 1) fail('Reserved stock changed; reconciliation required');

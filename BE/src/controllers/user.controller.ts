@@ -1,3 +1,4 @@
+import { deliveryView } from '../services/fulfillmentPolicy.services';
 export const userTransactionHistory = async (req: Request, res: Response) => {
     if (!req.user) return res.status(401).json({ message: "User not authenticated" });
 
@@ -97,11 +98,11 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
                     originalQuantity: td.quantity,
                     refundedQuantity: td.refundedQuantity,
                     availableForRefund: availableForRefund,
-                    canRefund: availableForRefund > 0 && itemState === 'COMPLETE',
+                    canRefund: td.shipping?.type !== 'PICKUP' && availableForRefund > 0 && itemState === 'COMPLETE',
                     refundStatus: refundStatus,
                     latestRefundReason: latestRefund?.reason || null,
                     latestRefundAdminNote: latestRefund?.adminNote || null,
-                    state: itemState, // Existing Admin delivery state; do not reinterpret as payment status
+                    ...deliveryView(t, td.shipping),
                     deliveryType: td.shipping?.type || null,
                     deliveryAddress: td.shipping?.address || null,
                     hasCommented: hasCommented,
@@ -132,6 +133,10 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
                 price: formatPrice(t.amount),
                 pointsUsed: pointsByOrder.get(t.id) || 0,
                 method: t.method,
+                paymentStatus: t.paymentStatus,
+                paidAt: t.paidAt,
+                pickupDeadline: t.pickupDeadline,
+                cancellationSettlementPending: t.cancellationSettlementPending,
                 couponCode: t.couponCode,
                 subtotal: t.subtotal,
                 voucherDiscount: t.voucherDiscount,
