@@ -66,6 +66,7 @@ export default function CartModal({ open, onClose }) {
   // COMPUTED VALUES
   // ============================================================================
   const availablePoints = user?.points || 0;
+  const pickupOnly = items.length > 0 && items.every(item => item.fulfillmentMethod === 'pickup');
   const totalQty = items.reduce((sum, it) => sum + (it.qty ?? 0), 0);
 
   const subtotal = useMemo(
@@ -374,30 +375,26 @@ export default function CartModal({ open, onClose }) {
                   {/* Fulfillment & Offers */}
                   <div className="mt-3 flex flex-col items-start gap-3 text-xs font-medium">
                     {/* Fulfillment Info */}
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-start gap-3 min-w-0 max-w-full">
                       <span className="text-base font-medium">Delivery:</span>
                       <button
                         onClick={() => setEditingFulfillment(it.cartItemId)}
-                        className="inline-flex items-center gap-2 rounded-md border border-black/20 bg-[#CDC2AF] px-3 py-1 hover:bg-white/70"
+                        className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-md border border-black/20 bg-[#CDC2AF] px-3 py-2 text-left hover:bg-white/70"
                       >
                         {it.fulfillmentMethod === 'pickup' ? (
                           <>
-                            <IoStorefront className="text-sm" />
-                            Pickup: {it.pickupBranchName || 'Select store'}
+                            <IoStorefront className="text-sm shrink-0" />
+                            <span className="min-w-0 break-words">Pickup · {it.pickupBranchName} · {it.pickupBranchAddress}</span>
                           </>
                         ) : (
                           <>
                             <IoHome className="text-sm" />
-                            Ship: {it.sourceBranchName || 'Auto select'}
+                            Ship: Online warehouse
                           </>
                         )}
                         <span className="ml-1 text-xs opacity-50">✎</span>
                       </button>
                     </div>
-
-
-
-
                   </div>
                 </div>
                 
@@ -456,7 +453,7 @@ export default function CartModal({ open, onClose }) {
                 style={{ background: fieldBg }}
               />
             </div>
-            <section aria-label="Voucher" className="rounded-xl border border-black/20 bg-[#CDC2AF] p-4">
+            <section aria-label="Voucher" className="rounded-xl border border-black/20 bg-[#CDC2AF] p-4 transition-colors hover:bg-[#efe5d6] focus-within:bg-[#efe5d6]">
               <div className="flex justify-end"><button type="button" onClick={() => setShowVouchers(true)} className="underline underline-offset-4">VOUCHER →</button></div>
               {selectedVoucher && <div className="mt-3 flex items-center justify-between gap-2">
                 <p className="text-[#286041] break-words min-w-0">Applied · {selectedVoucher}</p>
@@ -469,7 +466,7 @@ export default function CartModal({ open, onClose }) {
             {/* Footer Rail - Price Summary & Payment */}
             <div className="relative mx-5 mb-5 pt-4 overflow-hidden" style={{ background: railBg }}>
               {/* Default View - Price Summary */}
-              <div className={`transition-transform duration-500 ease-in-out ${showPaymentModal ? '-translate-x-full opacity-0' : 'translate-x-0 opacity-100'}`}>
+              <div className={`transition-transform duration-500 ease-in-out ${showPaymentModal ? 'hidden' : 'block'}`}>
                 <div className="mx-1 p-4">
                     <div className="mb-2 pb-2 border-b border-[#434237]/35 flex items-center justify-between gap-3 text-[19.5px] text-[#202019]">
                         <span className="font-medium">Subtotal</span>
@@ -551,32 +548,32 @@ export default function CartModal({ open, onClose }) {
                 </div>
               </div>
               {/* Payment Methods View - Slides in from right */}
-              <div aria-hidden={!showPaymentModal} inert={showPaymentModal ? undefined : ""} className={`absolute top-0 left-0 w-full transition-transform duration-500 ease-in-out ${showPaymentModal ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}`}>
+              <div aria-hidden={!showPaymentModal} inert={showPaymentModal ? undefined : ""} className={`w-full ${showPaymentModal ? 'block' : 'hidden'}`}>
                 <div className="mx-1 p-4 space-y-2">
-                  <p className="text-base font-semibold text-[#2f2f2f] mb-2">Select Payment Method</p>
+                  <p className="text-2xl font-semibold text-[#2f2f2f] mb-2">Select Payment Method</p>
                     
-                  <button onClick={() => setSelectedPaymentMethod("COD")}
-                    className={`w-full p-3 rounded-lg border-2 text-left transition ${selectedPaymentMethod === "COD" ? "border-[#434237] bg-[#efe5d6]" : "border-gray-300 hover:border-[#434237]"}`}>
-                    <div className="font-semibold text-[#2f2f2f] text-sm">Pay on receipt (COD)</div>
-                    <div className="text-xs text-gray-600">Place your order now; pay when you receive it.</div>
+                  <button disabled={pickupOnly} title={pickupOnly ? "Pickup requires VNPay; COD is unavailable." : undefined} onClick={() => setSelectedPaymentMethod("COD")}
+                    className={`w-full min-h-20 p-4 rounded-lg border-2 text-left transition hover:bg-[#f5f1e8] disabled:cursor-not-allowed disabled:opacity-60 ${selectedPaymentMethod === "COD" ? "border-[#434237] bg-[#efe5d6]" : "border-gray-300 hover:border-[#434237]"}`}>
+                    <div className="font-semibold text-[#2f2f2f] text-lg">Pay on receipt (COD)</div>
+                    <div className="text-sm text-gray-600">{pickupOnly ? "Pickup requires VNPay" : "Place your order now; pay when you receive it."}</div>
                   </button>
                   {/* Reserved payment option. MoMo integration remains in the backend. */}
                   <button
                     type="button"
                     disabled
-                    className="w-full p-3 rounded-lg border-2 border-[#BFAF92] bg-[#CDC2AF]/40 flex items-center gap-3 cursor-not-allowed opacity-60"
+                    className="w-full min-h-20 p-4 rounded-lg border-2 border-[#BFAF92] bg-[#CDC2AF]/40 flex items-center gap-3 cursor-not-allowed opacity-60"
                   >
                     <span aria-hidden="true" className="w-12 h-12 flex items-center justify-center text-2xl text-[#434237]">—</span>
                     <div className="text-left">
-                      <div className="font-semibold text-[#2f2f2f] text-sm">Updated Later</div>
-                      <div className="text-xs text-gray-600">Currently unavailable</div>
+                      <div className="font-semibold text-[#2f2f2f] text-lg">Updated Later</div>
+                      <div className="text-sm text-gray-600">Currently unavailable</div>
                     </div>
                   </button>
 
                   {/* VNPay Payment Option */}
                   <button
                     onClick={() => setSelectedPaymentMethod("VNPAY")}
-                    className={`w-full p-3 rounded-lg border-2 transition flex items-center gap-3 ${
+                    className={`w-full min-h-20 p-4 rounded-lg border-2 transition hover:bg-white flex items-center gap-3 ${
                       selectedPaymentMethod === "VNPAY"
                         ? "border-blue-500 bg-blue-50"
                         : "border-gray-300 hover:border-blue-300"
@@ -584,8 +581,8 @@ export default function CartModal({ open, onClose }) {
                   >
                     <img src={vnpay} alt="VNPay" className="w-12 h-12 object-contain" />
                     <div className="text-left">
-                      <div className="font-semibold text-[#2f2f2f] text-sm">VNPay</div>
-                      <div className="text-xs text-gray-600">Pay with VNPay gateway</div>
+                      <div className="font-semibold text-[#2f2f2f] text-lg">VNPay</div>
+                      <div className="text-sm text-gray-600">Pay with VNPay gateway</div>
                     </div>
                   </button>
 
@@ -596,14 +593,14 @@ export default function CartModal({ open, onClose }) {
                         setShowPaymentModal(false);
                         setSelectedPaymentMethod("");
                       }}
-                      className="flex-1 rounded-full border border-black/30 bg-[#CDC2AF] py-3 text-[14px] font-medium text-[#2f2f2f] hover:bg-black/10"
+                      className="flex-1 rounded-full border border-black/30 bg-[#CDC2AF] py-[14.4px] text-[18px] font-medium text-[#2f2f2f] hover:bg-black/10"
                     >
                       Back
                     </button>
                     <button
                       onClick={handlePaymentSubmit}
                       disabled={totalQty < 1 || !["COD", "VNPAY"].includes(selectedPaymentMethod) || submittingPayment}
-                      className="flex-1 rounded-full py-3 text-[14px] font-semibold text-white hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="flex-1 rounded-full py-[14.4px] text-[18px] font-semibold text-white hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
                       style={totalQty > 0 ? { background: darkBtn } : undefined}
                     >
                       {submittingPayment ? "Submitting…" : selectedPaymentMethod === "COD" ? "Place order" : "Continue"}

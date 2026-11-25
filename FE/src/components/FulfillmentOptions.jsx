@@ -10,11 +10,11 @@ import { IoStorefront, IoHome, IoInformationCircle } from 'react-icons/io5';
  * @param {number} requestedQty - Quantity user wants to purchase
  * @param {Function} onSelect - Callback when fulfillment option is selected
  */
-const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) => {
+const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect, initialMethod = 'ship' }) => {
   // ============================================================================
   // STATE
   // ============================================================================
-  const [fulfillmentMethod, setFulfillmentMethod] = useState('ship');
+  const [fulfillmentMethod, setFulfillmentMethod] = useState(initialMethod);
   const [selectedStore, setSelectedStore] = useState(null);
   const [allocation, setAllocation] = useState(null);
   const [pickupOptions, setPickupOptions] = useState(null);
@@ -41,7 +41,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     if (fulfillmentMethod === 'ship') {
       allocateForShipping(onlineWarehouse, stores);
     } else if (fulfillmentMethod === 'pickup' && selectedStore) {
-      const currentStore = stores.find(b => b.branchId === selectedStore.branchId && b.quantity > 0);
+      const currentStore = stores.find(b => b.branchId === selectedStore.branchId && b.quantity >= requestedQty);
       if (currentStore) {
         allocateForPickup(currentStore);
       } else {
@@ -51,55 +51,12 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     }
   };
 
+  // Legacy allocation filled warehouse shortages from stores:
+  // const fromStore = Math.min(store.quantity, remaining);
+  // Ship now uses ONLINE-WH only; store stock is reserved for explicit Pickup.
   const allocateForShipping = (warehouse, stores) => {
     const warehouseQty = warehouse?.quantity || 0;
-    let remaining = requestedQty - warehouseQty;
-
-    const result = {
-      method: 'ship',
-      items: [],
-      complete: warehouseQty >= requestedQty,
-      totalAvailable: warehouseQty + stores.reduce((sum, s) => sum + (s.quantity || 0), 0)
-    };
-
-    // Allocate from warehouse first
-    if (warehouseQty > 0) {
-      result.items.push({
-        source: 'warehouse',
-        branchId: warehouse.branchId,
-        branchCode: warehouse.branchCode,
-        location: warehouse.branchName,
-        quantity: Math.min(warehouseQty, requestedQty),
-        shipmentNote: 'Ships from warehouse'
-      });
-    }
-
-    // Allocate from stores if needed
-    if (remaining > 0) {
-      const availableStores = stores
-        .filter(s => s.quantity > 0)
-        .sort((a, b) => b.quantity - a.quantity);
-
-      for (const store of availableStores) {
-        if (remaining <= 0) break;
-
-        const fromStore = Math.min(store.quantity, remaining);
-        result.items.push({
-          source: 'store',
-          branchId: store.branchId,
-          location: store.branchName,
-          branchCode: store.branchCode,
-          quantity: fromStore,
-          shipmentNote: 'Ships from store (may arrive separately)'
-        });
-        remaining -= fromStore;
-      }
-
-      result.complete = remaining <= 0;
-      result.needsTransfer = !result.complete;
-    }
-
-    setAllocation(result);
+    setAllocation({method:'ship',items:warehouseQty > 0 ? [{source:'warehouse',branchId:warehouse.branchId,branchCode:'ONLINE-WH',location:'Online warehouse',quantity:Math.min(warehouseQty,requestedQty)}] : [],complete:warehouseQty>=requestedQty,totalAvailable:warehouseQty});
   };
 
   const allocateForPickup = (store) => {
@@ -122,7 +79,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
     if (!sizeData) return [];
 
     return (sizeData.branches || [])
-      .filter(b => b.branchCode !== 'ONLINE-WH' && b.isActive && b.quantity > 0)
+      .filter(b => b.branchCode !== 'ONLINE-WH' && b.isActive && b.quantity >= requestedQty)
       .sort((a, b) => b.quantity - a.quantity);
   };
 
@@ -166,42 +123,42 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
   return (
     <div className="bg-[#434237] text-[#F5F5F5] border border-gray-200 rounded-lg p-6 mt-6 ">
       <h3 className="text-lg font-semibold mb-4 flex items-center">
-        <IoInformationCircle className="mr-2 text-[#]" />
-        Delivery Options
+        <IoInformationCircle className="mr-2" />
+        Delivery Options · Pickup requires VNPay
       </h3>
 
       {/* Method Selection */}
       <div className="grid grid-cols-2 gap-4 mb-6">
         <button
           onClick={() => handleMethodChange('ship')}
-          className={`p-4 border rounded-lg transition ${
+          className={`p-4 border rounded-lg transition text-black ${
             fulfillmentMethod === 'ship'
-              ? 'border-[#434237] bg-[#BFAF92]'
-              : 'border-gray-300 hover:border-gray-400'
+              ? 'border-white bg-[#BFAF92] ring-2 ring-white/50'
+              : 'border-gray-300 bg-[#CDC2AF] hover:bg-[#efe5d6]'
           }`}
         >
-          <IoHome className={`text-2xl  mx-auto mb-2 ${fulfillmentMethod === 'ship' ? 'text-black' : 'text-white'}`} />
-          <div className={`font-medium ${fulfillmentMethod === 'ship' ? 'text-black' : 'text-white'}`}>Ship to Home</div>
-          <div className="text-xs text-white">Delivery in 3-5 days</div>
+          <IoHome className="text-2xl mx-auto mb-2 text-black" />
+          <div className="font-medium text-black">Ship to Home</div>
+          <div className="text-xs text-black">Delivery in 3-5 days</div>
         </button>
 
         <button
           onClick={() => handleMethodChange('pickup')}
-          className={`p-4 border rounded-lg transition ${
+          className={`p-4 border rounded-lg transition text-black ${
             fulfillmentMethod === 'pickup'
-              ? 'border-[#434237] bg-[#BFAF92]'
-              : 'border-gray-300 hover:border-gray-400'
+              ? 'border-white bg-[#BFAF92] ring-2 ring-white/50'
+              : 'border-gray-300 bg-[#CDC2AF] hover:bg-[#efe5d6]'
           }`}
         >
-          <IoStorefront className={`text-2xl mx-auto mb-2 ${fulfillmentMethod === 'pickup' ? 'text-black' : 'text-white'}`} />
-          <div className={`font-medium ${fulfillmentMethod === 'pickup' ? 'text-black' : 'text-white'}`}>Pick up at Store</div>
+          <IoStorefront className="text-2xl mx-auto mb-2 text-black" />
+          <div className="font-medium text-black">Pick up at Store</div>
           <div className="text-xs ">{stores.length} stores available</div>
         </button>
       </div>
 
       {/* Ship to Home */}
       {fulfillmentMethod === 'ship' && allocation && (
-        <div className="bg-[#BFAF92] p-4 rounded-lg">
+        <div className="bg-[#BFAF92] text-black p-4 rounded-lg">
           <h4 className="font-semibold text-black mb-3">Shipping Details</h4>
 
           {allocation.items.map((item, idx) => (
@@ -221,14 +178,14 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
 
           {!allocation.complete && (
             <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-800">
-              ⚠️ Only {allocation.totalAvailable} available. Please reduce quantity to {allocation.totalAvailable}.
+              ⚠️ Only {allocation.totalAvailable} available. Please reduce quantity or choose Pick up at Store.
             </div>
           )}
 
           {allocation.complete && (
             <button
               onClick={handleShipConfirm}
-              className="mt-4 w-full bg-[#000000] text-white py-2 rounded-lg hover:bg-[#333333] transition"
+              className="mt-4 w-full bg-[#434237] text-white min-h-12 py-3 rounded-lg hover:bg-[#333333] transition"
             >
               Confirm Shipping
             </button>
@@ -250,7 +207,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
                 <button
                   key={store.branchId}
                   onClick={() => handleStoreSelect(store)}
-                  className="bg-[#BFAF92] w-full text-left p-3  rounded-lg hover:border-blue-500 hover:bg-blue-50 transition"
+                  className="bg-[#BFAF92] w-full text-left p-3  rounded-lg hover:bg-[#CDC2AF] transition"
                 >
                   <div className="flex justify-between items-start">
                     <div>
@@ -260,7 +217,7 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
                         <div className="text-xs text-gray-500">📞 {store.phone}</div>
                       )}
                     </div>
-                    <div className="text-sm font-semibold text-green-600">
+                    <div className="text-sm font-semibold text-white bg-[#434237] rounded px-2 py-1 shrink-0">
                       {store.quantity} in stock
                     </div>
                   </div>
@@ -273,25 +230,18 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
 
       {/* Pickup Options */}
       {fulfillmentMethod === 'pickup' && selectedStore && pickupOptions && (
-        <div className="bg-[#BFAF92] p-4 rounded-lg">
+        <div className="bg-[#BFAF92] text-black p-4 rounded-lg">
           <div className="flex justify-between items-start mb-4">
             <div>
               <h4 className="font-semibold text-black">{pickupOptions.store.name}</h4>
               <div className="text-sm text-gray-600">{pickupOptions.store.address}</div>
             </div>
-            <button
-              onClick={() => setSelectedStore(null)}
-              className="text-sm text-white hover:underline"
-            >
-              Change store
-            </button>
           </div>
 
-          <div className="mb-4 p-2 bg-[#434343] rounded text-sm">
-            Available now: <strong>{pickupOptions.available}</strong> items at this store.
-            {pickupOptions.shortage > 0 && (
-              <span className="text-orange-600"> Not enough for your quantity. Reduce quantity or choose another store.</span>
-            )}
+          <div className="mb-4 p-3 bg-[#434237] text-white rounded-lg text-sm flex flex-wrap items-center justify-between gap-3">
+            <span>Available now: <strong>{pickupOptions.available}</strong></span>
+            <button onClick={() => setSelectedStore(null)} className="text-sm text-white underline underline-offset-4">Change store</button>
+            {pickupOptions.shortage > 0 && <span className="w-full">Not enough for your quantity. Reduce quantity or choose another store.</span>}
           </div>
 
 
@@ -301,14 +251,13 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect }) =
                 key={choice.id}
                 onClick={() => handlePickupOptionSelect(choice)}
                 disabled={!choice.available}
-                className={`w-full text-left p-3 border rounded-lg transition ${
+                className={`w-full min-h-12 text-center p-3 border rounded-lg transition ${
                   choice.available
                     ? 'border-[#434237] bg-[#434237] text-white hover:bg-[#353535]'
                     : 'border-gray-200 bg-gray-100 cursor-not-allowed opacity-50'
                 }`}
               >
-                <div className="font-medium">{choice.label}</div>
-                <div className="text-sm opacity-80">{choice.description}</div>
+                <div className="font-medium">Pick Up</div>
               </button>
             ))}
           </div>

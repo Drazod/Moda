@@ -3,7 +3,7 @@ import Header from "../components/header";
 import Footer from "../components/footer";
 import { useLocation } from "react-router-dom";
 import axiosInstance from "../configs/axiosInstance";
-import { useCart } from "../context/CartContext";
+import { useCart, showCartNotice } from "../context/CartContext";
 import FulfillmentOptions from "../components/FulfillmentOptions";
 import ShareProductButton from "../components/product/ShareProductButton";
 
@@ -351,6 +351,8 @@ const ProductDetail = () => {
     );
   }
   if (!product) return null;
+  const onlineQuantity = product.sizes?.find(size => size.label === selectedSize)?.branches?.find(branch=>branch.branchCode==='ONLINE-WH' && branch.isActive)?.quantity || 0;
+  const canShip = onlineQuantity >= qty;
 
   return (
     <div className="relative-container noise-overlay min-h-screen flex flex-col">
@@ -463,7 +465,7 @@ const ProductDetail = () => {
                       key={i}
                       onClick={() => setSelectedColor(color)}
                       className={`w-12 h-12 rounded-full border-2 cursor-pointer ${
-                        selectedColor === color ? "border-black" : "border-gray-300"
+                        selectedColor === color ? "border-black" : "border-gray-300 bg-[#F5F5F5]/50 text-black"
                       }`}
                       style={{ backgroundColor: color }}
                     />
@@ -490,10 +492,11 @@ const ProductDetail = () => {
                         setSelectedSize(size);
                         setQty(1);
                       }}
-                      className={`w-12 h-12 border font-Jsans text-xl text-center bg-[#F5F5F5]/50 rounded cursor-pointer ${
+                      aria-pressed={selectedSize === size}
+                      className={`w-12 h-12 border font-Jsans leading-none text-center rounded cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${size === "2XL" ? "text-lg" : "text-xl"} ${
                         selectedSize === size
-                          ? "border-black/50 font-bold bg-[#F5F5F5]"
-                          : "border-gray-300"
+                          ? "border-[#434237] font-bold bg-[#434237] text-white ring-2 ring-[#BFAF92] ring-offset-2"
+                          : "border-gray-300 bg-[#F5F5F5]/50 text-black"
                       }`}
                     >
                       {size}
@@ -548,7 +551,7 @@ const ProductDetail = () => {
                   className="w-full min-h-14 py-3 px-5 rounded-lg border border-[#434237] font-medium transition text-white bg-[#434237] shadow-md hover:bg-[#353535] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                   onClick={() => setShowFulfillment(true)}
                 >
-                  Choose Delivery Option
+                  Pick up at Store
                 </button>
               </div>
             )}
@@ -557,6 +560,7 @@ const ProductDetail = () => {
             {showFulfillment && !isOutOfStock && (
               <div className=" mx-auto max-w-5xl ">
                 <FulfillmentOptions
+                  initialMethod="pickup"
                   product={product}
                   selectedSize={selectedSize}
                   requestedQty={qty}
@@ -618,6 +622,7 @@ const ProductDetail = () => {
                   const sizeId = getSelectedSizeId();
                   const safeQty = Math.max(1, Math.min(qty, maxAllowed));
                   if (safeQty <= 0) return;
+                  if (!canShip) { showCartNotice({ name: 'Online warehouse' }, 'Online warehouse has insufficient stock. Please choose Pick up at Store.'); return; }
                   // Default: ship from warehouse
                   const added = await addToCart(product, {
                     selectedColor, 
@@ -629,9 +634,10 @@ const ProductDetail = () => {
                   if (!added) return;
                 }}
               >
-                Quick Add (Ship to Home)
+                Ship to Home
               </button>
             )}
+            {!isOutOfStock && !showFulfillment && !canShip && <p className="mt-2 text-sm text-[#8a4935]">Online warehouse has insufficient stock. Choose Pick up at Store to check local availability.</p>}
 
             {!isOutOfStock && !showFulfillment && (
               <div className="mt-4 flex items-center gap-2 text-sm text-[#434237]">

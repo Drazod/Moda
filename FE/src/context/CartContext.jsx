@@ -36,6 +36,7 @@ const mapCartItems = (apiItems = []) =>
     sourceBranchName: item.sourceBranch?.name ?? null,
     pickupBranchId: item.pickupBranchId ?? null,
     pickupBranchName: item.pickupBranch?.name ?? null,
+    pickupBranchAddress: item.pickupBranch?.address ?? null,
     allocationNote: item.allocationNote ?? null,
   }));
 
@@ -172,7 +173,7 @@ export function CartProvider({ children }) {
       } catch (error) {
         if (!isCurrentUser()) return false;
         console.error('Cart request failed:', error?.response?.status ?? 'network');
-        toast.error('Could not update your cart. Please try again.');
+        showCartNotice({name:'Cart unchanged'}, error?.response?.data?.message || 'Could not update your cart. Please try again.');
         try {
           const canonical = await fetchCanonical();
           if (isCurrentUser()) setItems(canonical);
@@ -234,6 +235,14 @@ export function CartProvider({ children }) {
 
       const current = await fetchCanonical();
       if (!isCurrentUser()) return false;
+      if (current.some(it => it.fulfillmentMethod !== fulfillmentMethod)) {
+        showCartNotice({ name: 'Separate order required' }, 'Ship to Home and Pickup cannot share a cart. Complete this order or remove its items first.');
+        return false;
+      }
+      if (fulfillmentMethod === 'pickup' && current.some(it => it.pickupBranchId !== pickupBranchId)) {
+        showCartNotice({ name: 'One pickup store per order' }, 'Please create a separate order for another store.');
+        return false;
+      }
       const existing = current.find((it) => it.id === product.id && it.sizeId === options.sizeId &&
         it.fulfillmentMethod === fulfillmentMethod && it.sourceBranchId === sourceBranchId &&
         it.pickupBranchId === pickupBranchId);
