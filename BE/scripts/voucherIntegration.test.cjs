@@ -149,18 +149,7 @@ test('Pickup starts 72h on verified settlement and grants ownership only on hand
  assert.equal(await tx.inventory.count({where:{userId:f.user.id}}),0);
  const res=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(order.transactionDetails[0].id)},body:{state:'COMPLETE'}},res);
  assert.equal(res.code,200,JSON.stringify(res.body));
- const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{}},cancel);assert.equal(cancel.code,409);
-}));
-test('Pickup expiry retains stock; cancellation review survives deadline and blocks handover',()=>rollback(async(tx,f)=>{
- const order=await pickupOrder(tx,f);const detail=order.transactionDetails[0];
- const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{reason:'Changed mind'}},cancel);assert.equal(cancel.code,201,JSON.stringify(cancel.body));
- await tx.transaction.update({where:{id:order.id},data:{pickupDeadline:new Date(0)}});
- await fulfillment.expirePickupOrders(proxy);
- assert.equal((await tx.shipping.findUnique({where:{id:detail.shipping.id}})).State,'CANCELLATION_REQUESTED');
- const complete=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state:'COMPLETE'}},complete);assert.equal(complete.code,409);
- const reject=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state:'AWAITING_PICKUP'}},reject);assert.equal(reject.code,200,JSON.stringify(reject.body));
- assert.equal((await tx.shipping.findUnique({where:{id:detail.shipping.id}})).State,'UNSUPPORTED');
- assert.equal((await tx.stock.findUnique({where:{id:f.stock.id}})).quantity,0);
+ const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{}},cancel);assert.equal(cancel.code,410);
 }));
 test('branch manager cannot update deliveries of another branch',()=>rollback(async(tx,f)=>{
  const placed=response();await cod.placeOrder({user:{id:f.user.id},params:{id:String(f.cart.id)},body:{address:'Test'}},placed);
@@ -168,15 +157,7 @@ test('branch manager cannot update deliveries of another branch',()=>rollback(as
  const res=response();await shipping.updateShippingState({user:{id:f.other.id,role:'ADMIN'},params:{id:String(detail.id)},body:{state:'PREPARING'}},res);assert.equal(res.code,403);
 }));
 
-test('Pickup cancellation approval stays Paid and pending settlement, never Refunded',()=>rollback(async(tx,f)=>{
- const order=await pickupOrder(tx,f), detail=order.transactionDetails[0];
- const cancel=response();await shipping.requestPickupCancellation({user:{id:f.user.id},params:{id:String(order.id)},body:{}},cancel);assert.equal(cancel.code,201);
- const before=(await tx.user.findUnique({where:{id:f.user.id}})).points;
- const approved=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state:'CANCELLED'}},approved);assert.equal(approved.code,200,JSON.stringify(approved.body));
- const updated=await tx.transaction.findUnique({where:{id:order.id}});assert.equal(updated.paymentStatus,'PAID');assert.equal(updated.cancellationSettlementPending,true);
- assert.equal((await tx.user.findUnique({where:{id:f.user.id}})).points,before);
- assert.equal((await tx.shipping.findUnique({where:{id:detail.shipping.id}})).State,'CANCELLED');
-}));
+test('legacy cancellation endpoint is retired',async()=>{const res=response();await shipping.requestPickupCancellation({user:{id:1},params:{id:'1'},body:{}},res);assert.equal(res.code,410);});
 test('backend cart mutation rejects mixed delivery before changing rows or holds',()=>rollback(async(tx,f)=>{
  await reservation.reserveCart(tx,f.cart.id);
  const branch=await tx.branch.findFirstOrThrow({where:{code:{not:'ONLINE-WH'},isActive:true}});

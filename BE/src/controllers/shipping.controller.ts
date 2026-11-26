@@ -21,6 +21,7 @@ export const updateShippingState = async (req: Request, res: Response) => {
         const manager=await tx.branch.findFirst({where:{managerId:req.user!.id}});
         if(!manager||manager.id!==shipping.branchId) policyError('This delivery belongs to another branch',403);
       }
+      if(await tx.refund.count({where:{transactionDetail:{transactionId:order.id},status:{in:['REQUESTED','AWAITING_APPROVAL','APPROVED']}}})) policyError('Store handover is locked while a refund is under review');
       if(!allowedNextStates(order,shipping).includes(target)) policyError('This transition is not allowed. Refresh the order status.');
       const pickup=shipping.type==='PICKUP';
       if(pickup && order.transactionDetails.some(d=>d.shipping?.type!=='PICKUP'||d.shipping.branchId!==shipping.branchId||d.shipping.State!==shipping.State)) policyError('Legacy mixed order requires manual reconciliation');
@@ -54,6 +55,8 @@ export const updateShippingState = async (req: Request, res: Response) => {
 };
 
 export const requestPickupCancellation = async (req:Request,res:Response)=>{
+  return res.status(410).json({message:'Use Request Refund instead of cancellation.'});
+  /* Historical cancellation flow
   if(!req.user) return res.status(401).json({message:'User not authenticated'});
   const id=Number(req.params.id);
   if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({message:'Invalid order'});
@@ -68,4 +71,5 @@ export const requestPickupCancellation = async (req:Request,res:Response)=>{
     },{isolationLevel:'Serializable'});
     return res.status(201).json({message:'Cancellation requested. Store handover is locked while this request is reviewed.'});
   }catch(error:any){return res.status(error.code==='P2034'?409:error.status||500).json({message:error.status?error.message:'Could not request cancellation. Refresh and retry.'});}
+  */
 };

@@ -1,3 +1,4 @@
+import { refundEligible, ACTIVE_REFUNDS } from '../services/refund.services';
 import { deliveryView } from '../services/fulfillmentPolicy.services';
 export const userTransactionHistory = async (req: Request, res: Response) => {
     if (!req.user) return res.status(401).json({ message: "User not authenticated" });
@@ -65,7 +66,8 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
             
             // Map transaction details with refund and comment information
             const items = t.transactionDetails.map(td => {
-                const availableForRefund = td.quantity - td.refundedQuantity;
+                const pendingRefund = td.refunds.some(r=>ACTIVE_REFUNDS.includes(r.status)||r.status==='PENDING');
+                const availableForRefund = pendingRefund ? 0 : td.quantity - td.refundedQuantity;
                 const itemState = td.shipping?.State; // Get state from each transaction detail's shipping
                 
                 // Get refund status for this item
@@ -98,11 +100,15 @@ export const userTransactionHistory = async (req: Request, res: Response) => {
                     originalQuantity: td.quantity,
                     refundedQuantity: td.refundedQuantity,
                     availableForRefund: availableForRefund,
-                    canRefund: td.shipping?.type !== 'PICKUP' && availableForRefund > 0 && itemState === 'COMPLETE',
+                    canRefund: availableForRefund > 0 && refundEligible(t,td) && !t.transactionDetails.some(l=>l.refunds.some(r=>ACTIVE_REFUNDS.includes(r.status)) && td.shipping?.type==='PICKUP'),
+                    refundCash: td.refundCash,
+                    refundUsedPoints: td.refundUsedPoints,
+                    refundVoucher: td.refundVoucher,
                     refundStatus: refundStatus,
                     latestRefundReason: latestRefund?.reason || null,
                     latestRefundAdminNote: latestRefund?.adminNote || null,
                     ...deliveryView(t, td.shipping),
+                    ...(td.shipping?.type==='PICKUP' && pendingRefund && itemState==='AWAITING_PICKUP'?{state:'AWAITING_PICKUP',deliveryStatus:'Awaiting Pickup',allowedNextStates:[]}:{}),
                     deliveryType: td.shipping?.type || null,
                     deliveryAddress: td.shipping?.address || null,
                     hasCommented: hasCommented,

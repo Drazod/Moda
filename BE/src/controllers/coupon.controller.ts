@@ -67,7 +67,7 @@ export const getAvailableCoupons = async (req: Request, res: Response) => {
     const orders = await prisma.transaction.findMany({ where: { userId, couponCode: { not: null } }, select: { couponCode:true } });
     return res.json({ coupons: coupons.map(c => {
       const own = c.redemptions.find(r => r.userId === userId);
-      const used = own?.status === 'USED' || orders.some(o => o.couponCode === c.couponCode);
+      const used = own?.status === 'USED' || (!own && orders.some(o => o.couponCode === c.couponCode));
       const reservedUses = c.redemptions.filter(r => r.status === 'RESERVED').length;
       const status = used ? 'USED' : own?.status === 'RESERVED' ? 'RESERVED' : !c.isActive ? 'INACTIVE' : c.expiryDate <= new Date() ? 'EXPIRED' : c.stock <= reservedUses ? 'UNAVAILABLE' : 'AVAILABLE';
       const { redemptions, ...publicFields } = c;

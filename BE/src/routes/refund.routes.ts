@@ -32,6 +32,9 @@ const router = Router();
  *                 type: integer
  *                 description: Quantity to refund
  *                 example: 2
+ *               acceptPoints:
+ *                 type: boolean
+ *                 description: Required confirmation of Loyalty Points only settlement
  *               reason:
  *                 type: string
  *                 description: Reason for refund
@@ -39,6 +42,8 @@ const router = Router();
  *             required:
  *               - transactionDetailId
  *               - quantity
+ *               - reason
+ *               - acceptPoints
  *     responses:
  *       201:
  *         description: Refund request submitted successfully
@@ -86,7 +91,7 @@ router.post('/request', authMiddleware, requestRefund);
  *                         type: integer
  *                       status:
  *                         type: string
- *                         enum: [PENDING, APPROVED, REJECTED, COMPLETED]
+ *                         enum: [PENDING, REQUESTED, AWAITING_APPROVAL, APPROVED, REJECTED, COMPLETED]
  *                       createdAt:
  *                         type: string
  *                         format: date-time
@@ -110,7 +115,7 @@ router.get('/history', authMiddleware, getRefundHistory);
  *         name: status
  *         schema:
  *           type: string
- *           enum: [PENDING, APPROVED, REJECTED, COMPLETED]
+ *           enum: [PENDING, REQUESTED, AWAITING_APPROVAL, APPROVED, REJECTED, COMPLETED]
  *         description: Filter by refund status
  *     responses:
  *       200:
@@ -146,8 +151,11 @@ router.get('/admin/all', authMiddleware, getAllRefundRequests);
  *             properties:
  *               status:
  *                 type: string
- *                 enum: [APPROVED, REJECTED]
+ *                 enum: [APPROVED, REJECTED, COMPLETED]
  *                 description: Action to take on the refund
+ *               returnReceived:
+ *                 type: boolean
+ *                 description: Required to complete a Ship refund after inspecting returned goods
  *               adminNote:
  *                 type: string
  *                 description: Optional admin note

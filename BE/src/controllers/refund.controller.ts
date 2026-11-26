@@ -1,98 +1,14 @@
 import { Request, Response } from 'express';
 import { prisma } from '..';
-
-// Request refund for a specific transaction detail item
-export const requestRefund = async (req: Request, res: Response) => {
-  try {
-    if (!req.user) {
-      return res.status(401).json({ message: 'User not authenticated' });
-    }
-
-    const { transactionDetailId, quantity, reason } = req.body;
-
-    if (!transactionDetailId || !quantity || quantity <= 0) {
-      return res.status(400).json({ message: 'Transaction detail ID and valid quantity are required' });
-    }
-
-    // Get the transaction detail and verify ownership
-    const transactionDetail = await prisma.transactionDetail.findFirst({
-      where: {
-        id: transactionDetailId,
-        transaction: {
-          userId: req.user.id
-        }
-      },
-      include: {
-        transaction: true,
-        shipping: true,
-        clothes: true,
-        size: true
-      }
-    });
-
-    if (!transactionDetail) {
-      return res.status(404).json({ message: 'Transaction detail not found or not owned by user' });
-    }
-
-    // Check if order is completed (can only refund completed orders)
-    const shipping = transactionDetail.shipping;
-    if (shipping?.type === 'PICKUP') return res.status(400).json({ message: 'Pickup returns are not supported. Request cancellation before collection and within the pickup deadline.' });
-    if (!shipping || shipping.State !== 'COMPLETE') {
-      return res.status(400).json({ message: 'Can only refund items from completed orders' });
-    }
-
-    // Check if enough quantity available for refund
-    const availableQuantity = transactionDetail.quantity - (transactionDetail.refundedQuantity || 0);
-    if (quantity > availableQuantity) {
-      return res.status(400).json({ 
-        message: `Only ${availableQuantity} items available for refund` 
-      });
-    }
-
-    // Calculate refund amount (proportional to quantity)
-    const unitPrice = transactionDetail.price / transactionDetail.quantity;
-    const refundAmount = unitPrice * quantity;
-    const pointsReturned = Math.floor(refundAmount); // 1:1 ratio for refunds
-
-    // Create refund request
-    const refund = await prisma.refund.create({
-      data: {
-        userId: req.user.id,
-        transactionDetailId,
-        quantity,
-        refundAmount,
-        pointsReturned,
-        reason: reason || 'No reason provided',
-        status: 'PENDING'
-      },
-      include: {
-        transactionDetail: {
-          include: {
-            clothes: true,
-            size: true
-          }
-        }
-      }
-    });
-
-    res.status(201).json({
-      message: 'Refund request submitted successfully',
-      refund: {
-        id: refund.id,
-        item: `${refund.transactionDetail.clothes.name} (Size: ${refund.transactionDetail.size.label})`,
-        quantity: refund.quantity,
-        refundAmount: refund.refundAmount,
-        pointsReturned: refund.pointsReturned,
-        status: refund.status,
-        createdAt: refund.createdAt
-      }
-    });
-  } catch (error) {
-    console.error('Request refund error:', error);
-    res.status(500).json({ message: 'Internal server error' });
-  }
+import { requestRefundTx, processRefundTx } from '../services/refund.services';
+const errorResponse=(res:Response,error:any)=>res.status(error.code==='P2034'?409:error.status||500).json({message:error.status?error.message:error.code==='P2034'?'Data changed. Refresh and retry.':'Refund could not be processed'});
+// Legacy calculation (reference only):
+// const unitPrice = transactionDetail.price / transactionDetail.quantity;
+// New orders store a unit price; refund snapshots allocate voucher and spent Points.
+export const requestRefund=async(req:Request,res:Response)=>{
+ if(!req.user)return res.status(401).json({message:'User not authenticated'});
+ try{return res.status(201).json(await prisma.$transaction(tx=>requestRefundTx(tx,req.user!.id,req.body),{isolationLevel:'Serializable',timeout:20000}));}catch(error){return errorResponse(res,error);}
 };
-
 // Get user's refund history
 export const getRefundHistory = async (req: Request, res: Response) => {
   try {
@@ -117,11 +33,17 @@ export const getRefundHistory = async (req: Request, res: Response) => {
       id: refund.id,
       item: `${refund.transactionDetail.clothes.name} (Size: ${refund.transactionDetail.size.label})`,
       quantity: refund.quantity,
+      usedPointsReturned: refund.usedPointsReturned,
+      earnedPointsReversed: refund.earnedPointsReversed,
+      groupKey: refund.groupKey,
+      approvedAt: refund.approvedAt,
+      completedAt: refund.completedAt,
       refundAmount: refund.refundAmount,
       pointsReturned: refund.pointsReturned,
       reason: refund.reason,
       status: refund.status,
       adminNote: refund.adminNote,
+      requestedAt: refund.requestedAt,
       createdAt: refund.createdAt,
       updatedAt: refund.updatedAt
     }));
@@ -161,7 +83,7 @@ export const getAllRefundRequests = async (req: Request, res: Response) => {
     const { status } = req.query;
     const whereClause: any = {};
     
-    if (status && ['PENDING', 'APPROVED', 'REJECTED', 'COMPLETED'].includes(status as string)) {
+    if (status && ['PENDING','REQUESTED','AWAITING_APPROVAL','APPROVED','REJECTED','COMPLETED'].includes(status as string)) {
       whereClause.status = status;
     }
 
@@ -195,87 +117,11 @@ export const getAllRefundRequests = async (req: Request, res: Response) => {
   }
 };
 
-// Admin: Process refund request (approve/reject)
-export const processRefundRequest = async (req: Request, res: Response) => {
-  try {
-    if (!req.user || req.user.role !== 'ADMIN' && req.user.role !== 'HOST') {
-      return res.status(403).json({ message: 'Admin access required' });
-    }
-
-    const { refundId } = req.params;
-    const { status, adminNote } = req.body;
-
-    if (!['APPROVED', 'REJECTED'].includes(status)) {
-      return res.status(400).json({ message: 'Status must be APPROVED or REJECTED' });
-    }
-
-    const refund = await prisma.refund.findUnique({
-      where: { id: parseInt(refundId) },
-      include: {
-        user: true,
-        transactionDetail: { include: { shipping: true } }
-      }
-    });
-
-    if (!refund) {
-      return res.status(404).json({ message: 'Refund request not found' });
-    }
-
-    if (status === 'APPROVED' && refund.transactionDetail.shipping?.type === 'PICKUP') return res.status(409).json({message:'Pickup refunds use cancellation settlement; this legacy refund action is not supported.'});
-
-    if (refund.status !== 'PENDING') {
-      return res.status(400).json({ message: 'Can only process pending refund requests' });
-    }
-
-    // Update refund status
-    const updatedRefund = await prisma.refund.update({
-      where: { id: parseInt(refundId) },
-      data: {
-        status: status as any,
-        adminNote: adminNote || null,
-        updatedAt: new Date()
-      }
-    });
-
-    if (status === 'APPROVED') {
-      // Update refunded quantity in transaction detail
-      await prisma.transactionDetail.update({
-        where: { id: refund.transactionDetailId },
-        data: {
-          refundedQuantity: {
-            increment: refund.quantity
-          }
-        }
-      });
-
-      // Add points to user (1:1 ratio)
-      await prisma.user.update({
-        where: { id: refund.userId },
-        data: {
-          points: {
-            increment: refund.pointsReturned
-          }
-        }
-      });
-
-      // Create point history record
-      await prisma.pointHistory.create({
-        data: {
-          userId: refund.userId,
-          points: refund.pointsReturned,
-          type: 'RETURNED_REFUND',
-          description: `Refund approved: ${refund.pointsReturned} points returned`,
-          refundId: refund.id
-        }
-      });
-    }
-
-    res.status(200).json({
-      message: `Refund request ${status.toLowerCase()} successfully`,
-      refund: updatedRefund
-    });
-  } catch (error) {
-    console.error('Process refund request error:', error);
-    res.status(500).json({ message: 'Internal server error' });
-  }
+// Legacy approval immediately incremented refundedQuantity and user.points.
+// Approval now records a decision only; COMPLETED settles stock and Points
+// atomically through processRefundTx, with retries protected by the order lock.
+export const processRefundRequest=async(req:Request,res:Response)=>{
+ if(!req.user||!['ADMIN','HOST'].includes(req.user.role))return res.status(403).json({message:'Admin access required'});
+ const id=Number(req.params.refundId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({message:'Invalid refund'});
+ try{return res.json(await prisma.$transaction(tx=>processRefundTx(tx,req.user!,id,req.body),{isolationLevel:'Serializable',timeout:20000}));}catch(error){return errorResponse(res,error);}
 };

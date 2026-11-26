@@ -1,3 +1,4 @@
+import { snapshotRefunds } from '../services/refund.services';
 import { assertCartFlow } from '../services/fulfillmentPolicy.services';
 import { Request, Response } from "express";
 import { prisma } from ".."; 
@@ -181,6 +182,7 @@ export const placeOrder = async (req: Request, res: Response) => {
           remaining -= quantity;
         }
       }
+      await snapshotRefunds(tx, transaction.id);
       await tx.notice.create({ data: { title: 'Your order has been placed', subtitle: `Order #${transaction.id}`,
         content: 'Your COD order was confirmed. Payment is due on receipt.',
         pages: ['profile'], state: true, userId } });

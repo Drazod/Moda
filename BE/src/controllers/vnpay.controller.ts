@@ -1,3 +1,4 @@
+import { snapshotRefunds } from '../services/refund.services';
 import { Request, Response } from 'express';
 import { prisma } from '..';
 import { randomUUID } from 'crypto';
@@ -133,6 +134,7 @@ export async function settle(params: Record<string, string>, source = 'IPN') {
         // update: { quantity: { increment: item.quantity } }. That now runs in
         // updateShippingState on confirmed handover; Paid alone is not delivery.
       }
+      await snapshotRefunds(tx, order.id);
       await addPointsFromPaymentTx(tx, { userId: current.userId, transactionId: order.id, amountPaid: amount });
       await tx.notice.create({ data: { title: 'Your order has been placed', subtitle: `Order #${order.id}`,
         content: `Your VNPay sandbox payment was confirmed. Order #${order.id}.`, pages: ['profile'], state: true, userId: current.userId } });

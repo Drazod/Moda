@@ -369,6 +369,7 @@ enum State {
   CANCELLATION_REQUESTED
   CANCELLED
   UNSUPPORTED
+  CLOSING_PICKUP
 }
 
 enum Type {
@@ -383,6 +384,9 @@ model TransactionDetail {
   sizeId           Int
   quantity         Int
   price            Float
+  refundCash Int?
+  refundUsedPoints Int?
+  refundVoucher Int?
   refundedQuantity Int         @default(0)
   transaction      Transaction @relation(fields: [transactionId], references: [id])
   clothes          Clothes     @relation(fields: [clothesId], references: [id])
@@ -442,6 +446,14 @@ model PointHistory {
 }
 
 model Refund {
+  groupKey String? @db.VarChar(80)
+  usedPointsReturned Int @default(0)
+  earnedPointsReversed Int @default(0)
+  requestedAt DateTime @default(now())
+  approvedAt DateTime?
+  completedAt DateTime?
+  returnReceivedAt DateTime?
+  @@index([groupKey])
   id                  Int               @id @default(autoincrement())
   userId              Int
   transactionDetailId Int
@@ -536,6 +548,8 @@ enum PointType {
 }
 
 enum RefundStatus {
+  REQUESTED
+  AWAITING_APPROVAL
   PENDING
   APPROVED
   REJECTED

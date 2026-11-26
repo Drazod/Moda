@@ -23,7 +23,7 @@ export async function validateCoupon(tx: Tx, userId: number, code: string, subto
   if (current.audience === 'ASSIGNED' && !await tx.userCoupon.findUnique({ where: { userId_couponId: { userId, couponId: current.id } } })) fail('This voucher is not assigned to you', 403);
   const previous = await tx.couponRedemption.findUnique({ where: { userId_couponId: { userId, couponId: current.id } } });
   const legacy = await tx.transaction.findFirst({ where: { userId, couponCode: code, ...(ignoreTransactionId ? { id: { not: ignoreTransactionId } } : {}) } });
-  if (previous?.status === 'USED' || legacy) fail('You have already used this voucher');
+  if (previous?.status === 'USED' || (!previous && legacy)) fail('You have already used this voucher');
   if (previous?.status === 'RESERVED') fail('Voucher is held by an existing payment', 409);
   const held = await tx.couponRedemption.count({ where: { couponId: current.id, status: 'RESERVED' } });
   if (held >= current.stock) fail('All remaining voucher uses are currently reserved', 409);
