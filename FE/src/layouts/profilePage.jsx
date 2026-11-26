@@ -51,11 +51,14 @@ export default function ProfilePage() {
     fetchData();
   }, [retry]);
   const points = Math.max(0, profile?.points || 0);
-  const tier = points >= 1000 ? { name: 'Gold', floor: 1000, next: null }
-    : points >= 500 ? { name: 'Silver', floor: 500, next: 1000, nextName: 'Gold' }
-    : points >= 100 ? { name: 'Bronze', floor: 100, next: 500, nextName: 'Silver' }
-    : { name: 'Basic', floor: 0, next: 100, nextName: 'Bronze' };
-  const memberColor = { Basic: '#73766b', Bronze: '#87664b', Silver: '#626e7d', Gold: '#88703f' }[tier.name];
+  // Legacy tiers used 100 / 500 / 1000 Points for Bronze / Silver / Gold.
+  // Current tiers use the balance below; this does not change checkout redemption limits.
+  const tier = points >= 10000000 ? {name:'Diamond',floor:10000000,next:null}
+    : points >= 5000000 ? {name:'Gold',floor:5000000,next:10000000,nextName:'Diamond'}
+    : points >= 1000000 ? {name:'Silver',floor:1000000,next:5000000,nextName:'Gold'}
+    : points >= 100000 ? {name:'Bronze',floor:100000,next:1000000,nextName:'Silver'}
+    : {name:'Basic',floor:0,next:100000,nextName:'Bronze'};
+  const memberColor = {Basic:'#73766b',Bronze:'#87664b',Silver:'#626e7d',Gold:'#88703f',Diamond:'#677e89'}[tier.name];
   const progress = tier.next ? (points - tier.floor) / (tier.next - tier.floor) * 100 : 100;
   return (
   <div className="account-shell profile-page relative-container noise-overlay font-Jsans order-text-scale">
@@ -93,7 +96,7 @@ export default function ProfilePage() {
               </div>
             </div>
             <div className="mt-2 text-base text-right" style={{ color: memberColor }}>
-              {tier.next ? `${points} / ${tier.next} points to ${tier.nextName} (${tier.next - points} remaining)` : 'Gold Member — highest tier reached'}
+              {tier.next ? `${points} / ${tier.next} points to ${tier.nextName} (${tier.next - points} remaining)` : 'Diamond Member — highest tier reached'}
             </div>
             <div className="mt-6 space-y-6">
               <h3 className="font-semibold text-2xl">Profile</h3>
