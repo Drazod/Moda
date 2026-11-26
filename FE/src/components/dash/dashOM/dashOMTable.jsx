@@ -3,7 +3,7 @@ import { FaChevronDown } from 'react-icons/fa';
 import axiosInstance from '../../../configs/axiosInstance'; // Adjust path if needed
 import CustomStatusDropdown from './CustomStatusDropDown';
 
-const LABELS = {ORDERED:'Order Placed',PREPARING:'Preparing Order',SHIPPING:'Shipping',COMPLETE:'Completed',AWAITING_PICKUP:'Awaiting Pickup',CANCELLATION_REQUESTED:'Cancellation Requested',CANCELLED:'Cancelled',UNSUPPORTED:'Unsupported Order'};
+const LABELS = {ORDERED:'Order Placed',PREPARING:'Preparing Order',SHIPPING:'Shipping',COMPLETE:'Completed',AWAITING_PICKUP:'Awaiting Pickup',CANCELLATION_REQUESTED:'Cancellation Requested',CANCELLED:'Cancelled',UNSUPPORTED:'Unsupported Order',CLOSING_PICKUP:'Closing Pickup'};
 const STATUS_OPTIONS = Object.keys(LABELS);
 
 

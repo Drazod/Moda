@@ -226,6 +226,7 @@ export default function TransactionHistoryPage() {
                       {order.pointsUsed > 0 && <div className="text-xs font-medium mt-1">Points used: {order.pointsUsed.toLocaleString("en-US")}</div>}
                     </div>
                     <div className="text-base">
+                      {order.items.some(i=>i.refundedQuantity>0) && <p className="text-xs text-[#514787]">{order.items.reduce((sum,i)=>sum+(i.refundedQuantity||0),0)} {order.items.reduce((sum,i)=>sum+(i.refundedQuantity||0),0) === 1 ? 'item' : 'items'} Refunded</p>}
                       <div className="flex flex-col items-start gap-2">
                         {(order.items.every(item => item.state === 'COMPLETE') ? ['Completed'] :
                           [...new Set(order.items.map(item => item.deliveryStatus || item.state))].sort((a, b) => (a === 'Order Placed' ? -1 : b === 'Order Placed' ? 1 : 0))
@@ -253,14 +254,7 @@ export default function TransactionHistoryPage() {
                         <p>Payment Status: <strong>{order.items[0]?.paymentStatusLabel || order.paymentStatus || 'Unverified'}</strong></p>
                         <p>Total Price: <strong>{order.totalPrice}</strong></p>
                         {order.items[0]?.pickupDeadline && <p>Pickup by: <strong>{new Date(order.items[0].pickupDeadline).toLocaleString()}</strong> (72 hours after confirmed payment)</p>}
-                        {order.items[0]?.canCancel && <button className="text-[#8a2929] underline" onClick={async()=>{
-                          if(!window.confirm('Request cancellation of this entire Pickup order? Store handover will be locked during review.'))return;
-                          try {await axiosInstance.post(`/order/${String(order.orderId).replace('#','')}/cancellation`,{});window.location.reload();}
-                          catch(error){window.alert(error.response?.data?.message || 'Could not request cancellation');}
-                        }}>Request cancellation</button>}
-                        {order.items.some(item=>item.state==='CANCELLATION_REQUESTED') && <p className="text-[#8a2929]">Cancellation under review. Store handover is locked.</p>}
-                        {order.cancellationSettlementPending && <p>Cancelled. Refund settlement pending; payment has not been refunded.</p>}
-                        {order.pointsUsed > 0 && <p>Points used: <strong>{order.pointsUsed.toLocaleString('en-US')}</strong></p>}
+                        {order.items.some(item=>item.refundLocked) && <p className="text-[#8a2929]">Refund under review. Pickup handover is locked.</p>}
                         {order.couponCode && <p>Voucher: {order.couponCode}</p>}
                         {order.subtotal != null && <p>Subtotal: {order.subtotal.toLocaleString('en-US')} VND</p>}
                         {order.voucherDiscount != null && <p>Voucher discount: −{order.voucherDiscount.toLocaleString('en-US')} VND</p>}
@@ -297,7 +291,7 @@ export default function TransactionHistoryPage() {
                               {quantity}
                             </div>
                             <div className="text-center text-[#434237]">
-                              {item.refundedQuantity || 0}
+                              {item.refundedQuantity === quantity ? 'Refunded' : item.refundedQuantity > 0 ? `${item.refundedQuantity}/${quantity} Refunded` : item.refundStatus === 'AWAITING_APPROVAL' ? 'Awaiting Approval' : item.refundStatus === 'APPROVED' ? 'Approved' : 0}
                             </div>
                             <div className="text-right pr-4 whitespace-nowrap font-bold text-[#434237]">
                               {item.unitPrice || (item.price ? `${item.price.toLocaleString('vi-VN')} VND` : 'N/A')}
@@ -308,7 +302,7 @@ export default function TransactionHistoryPage() {
                                 disabled={!canRefund}
                                 className={`${canRefund ? 'text-green-700 hover:text-green-900' : 'text-green-700/40 cursor-not-allowed'}`}
                                 aria-label="Request refund"
-                                title={canRefund ? `Refund up to ${availableForRefund} items` : 'Refund available after completion'}
+                                title={canRefund ? (item.deliveryType==='PICKUP'?'Request refund for entire Pickup order':`Refund up to ${availableForRefund} items`) : 'Refund unavailable: check payment, delivery, deadline or pending requests'}
                               >
                                 <FiRefreshCw size={16} />
                               </button>
@@ -370,7 +364,7 @@ export default function TransactionHistoryPage() {
                     <div className="flex-1 text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>{refund.item}</div>
                     <div className="w-[100px] text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>{refund.quantity}</div>
                     <div className="w-[120px] text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>
-                      {refund.refundAmount?.toLocaleString('vi-VN')} VND
+                      {refund.pointsReturned?.toLocaleString('vi-VN')} Points{refund.earnedPointsReversed>0 && <p className="text-xs">−{refund.earnedPointsReversed} earned Points</p>}
                     </div>
                     <div className="w-[100px] text-base">
                       <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
@@ -379,7 +373,7 @@ export default function TransactionHistoryPage() {
                         refund.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
                         'bg-gray-100 text-gray-800'
                       }`}>
-                        {refund.status}
+                        {refund.status === 'AWAITING_APPROVAL' ? 'Awaiting Approval' : refund.status}
                       </span>
                     </div>
                     <div className="w-[160px] text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>

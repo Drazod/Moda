@@ -5,10 +5,12 @@ import axiosInstance from '../../../configs/axiosInstance';
 const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
     const [status, setStatus] = useState(refund.status);
     const [adminNote, setAdminNote] = useState(refund.adminNote || '');
+    const [returnReceived, setReturnReceived] = useState(false);
     const [loading, setLoading] = useState(false);
 
     const getStatusClass = (status) => {
         switch (status) {
+            case 'AWAITING_APPROVAL':
             case 'PENDING':
                 return 'bg-yellow-100 text-yellow-700 border-yellow-300';
             case 'APPROVED':
@@ -51,20 +53,14 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
         try {
             const response = await axiosInstance.put(`/refund/admin/process/${refund.id}`, {
                 status,
-                adminNote
+                adminNote, returnReceived
             });
 
-            const updatedRefund = {
-                ...refund,
-                status,
-                adminNote,
-                updatedAt: new Date().toISOString()
-            };
-
+            const updatedRefund = response.data.refund;
             onUpdate(updatedRefund);
             alert('Refund updated successfully');
         } catch (err) {
-            alert('Failed to update refund');
+            alert(err.response?.data?.message || 'Failed to update refund');
             console.error('Update refund error:', err);
         } finally {
             setLoading(false);
@@ -178,10 +174,9 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
                                 className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 disabled={loading}
                             >
-                                <option value="PENDING">Pending Review</option>
-                                <option value="APPROVED">Approved</option>
-                                <option value="REJECTED">Rejected</option>
-                                <option value="COMPLETED">Completed</option>
+                                <option value={refund.status}>{refund.status}</option>
+                                {refund.status === 'AWAITING_APPROVAL' && <><option value="APPROVED">Approve</option><option value="REJECTED">Reject</option></>}
+                                {refund.status === 'APPROVED' && <option value="COMPLETED">Complete Points settlement</option>}
                             </select>
                         </div>
 

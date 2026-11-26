@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 
 const RefundModal = ({ transaction, onClose, onSubmit }) => {
+  const pickup = transaction?.deliveryType === 'PICKUP';
+  const [acceptPoints, setAcceptPoints] = useState(false);
   const maxQuantity = transaction?.availableForRefund || ((transaction?.originalQuantity || transaction?.quantity || 0) - (transaction?.refundedQuantity || 0));
   const [formData, setFormData] = useState({
-    quantity: Math.min(1, maxQuantity),
+    quantity: pickup ? maxQuantity : Math.min(1, maxQuantity),
     reason: ''
   });
   const [loading, setLoading] = useState(false);
@@ -14,6 +16,7 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
     setLoading(true);
     setError('');
     
+    if (!acceptPoints) {setError('Please confirm the Loyalty Points refund policy');setLoading(false);return;}
     if (formData.quantity > maxQuantity) {
       setError(`Cannot refund more than ${maxQuantity} items`);
       setLoading(false);
@@ -24,7 +27,8 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
       await onSubmit({
         transactionDetailId: transaction.transactionDetailId || transaction.id,
         quantity: parseInt(formData.quantity),
-        reason: formData.reason
+        reason: formData.reason,
+        acceptPoints
       });
       // Success handled by parent component (modal will close)
       setLoading(false);
@@ -84,6 +88,11 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
           </div>
         )}
 
+        <p className="mb-4 text-sm text-[#434237]">{pickup ? 'This request covers the entire Pickup order. Store handover is locked during review.' : 'Returned goods must be received and inspected before settlement.'}</p>
+        <label className="flex items-start gap-2 mb-4 text-sm text-[#434237]">
+          <input type="checkbox" checked={acceptPoints} onChange={e=>setAcceptPoints(e.target.checked)} required />
+          Refunds are credited as MODA Loyalty Points. No bank refund will be issued for the same amount. Used Points are restored and earned Points are reversed proportionally.
+        </label>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-[#434237] mb-2">
@@ -94,6 +103,7 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
               name="quantity"
               min="1"
               max={maxQuantity}
+              disabled={pickup}
               value={formData.quantity}
               onChange={handleChange}
               className="w-full p-3 rounded-lg border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#434237]"
@@ -129,7 +139,7 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
             </button>
             <button
               type="submit"
-              disabled={loading || maxQuantity <= 0 || formData.quantity > maxQuantity}
+              disabled={loading || !acceptPoints || maxQuantity <= 0 || formData.quantity > maxQuantity}
               className="flex-1 py-3 px-4 bg-[#434237] text-white rounded-lg hover:bg-[#2f2e25] transition-colors disabled:opacity-50"
             >
               {loading ? 'Submitting...' : maxQuantity <= 0 ? 'No Items Available' : 'Submit Request'}

@@ -3,7 +3,7 @@ import { FaChevronDown, FaEye, FaCheck, FaTimes } from 'react-icons/fa';
 import axiosInstance from '../../../configs/axiosInstance';
 import RefundDetailModal from './RefundDetailModal';
 
-const STATUS_OPTIONS = ["PENDING", "APPROVED", "REJECTED", "COMPLETED"];
+const STATUS_OPTIONS = ["PENDING", "AWAITING_APPROVAL", "APPROVED", "REJECTED", "COMPLETED"];
 const STATUS_FILTERS = ["ALL", ...STATUS_OPTIONS];
 
 const DashRfMTable = () => {
@@ -37,6 +37,7 @@ const DashRfMTable = () => {
 
     const getStatusClass = (status) => {
         switch (status) {
+            case 'AWAITING_APPROVAL':
             case 'PENDING':
                 return 'bg-yellow-100 text-yellow-700';
             case 'APPROVED':
@@ -82,9 +83,10 @@ const DashRfMTable = () => {
                     : refund
             ));
             
+            await fetchRefunds();
             alert(`Refund ${action.toLowerCase()} successfully`);
         } catch (err) {
-            alert('Failed to update refund status');
+            alert(err.response?.data?.message || 'Failed to update refund status');
             console.error('Update refund error:', err);
         }
     };
@@ -200,7 +202,7 @@ const DashRfMTable = () => {
                                 <td className="py-4 font-semibold">{formatPrice(refund.refundAmount)}</td>
                                 <td className="py-4">
                                     <span className={`px-3 py-1 text-sm rounded-full ${getStatusClass(refund.status)}`}>
-                                        {refund.status}
+                                        {refund.status === 'AWAITING_APPROVAL' ? 'Awaiting Approval' : refund.status}
                                     </span>
                                 </td>
                                 <td className="py-4 text-sm">{formatDate(refund.createdAt)}</td>
@@ -213,7 +215,7 @@ const DashRfMTable = () => {
                                         >
                                             <FaEye size={14} />
                                         </button>
-                                        {refund.status === 'PENDING' && (
+                                        {refund.status === 'AWAITING_APPROVAL' && (
                                             <>
                                                 <button
                                                     onClick={() => handleQuickAction(refund.id, 'APPROVED', 'Quick approval')}
@@ -243,7 +245,7 @@ const DashRfMTable = () => {
             <div className="flex justify-between items-center mt-6 text-sm text-gray-600">
                 <span>Showing {filteredRefunds.length} refund requests</span>
                 <div className="flex gap-4">
-                    <span>Pending: {refunds.filter(r => r.status === 'PENDING').length}</span>
+                    <span>Pending: {refunds.filter(r => ['PENDING','AWAITING_APPROVAL'].includes(r.status)).length}</span>
                     <span>Approved: {refunds.filter(r => r.status === 'APPROVED').length}</span>
                     <span>Rejected: {refunds.filter(r => r.status === 'REJECTED').length}</span>
                     <span>Completed: {refunds.filter(r => r.status === 'COMPLETED').length}</span>
@@ -255,10 +257,8 @@ const DashRfMTable = () => {
                 <RefundDetailModal
                     refund={selectedRefund}
                     onClose={() => setShowDetailModal(false)}
-                    onUpdate={(updatedRefund) => {
-                        setRefunds(prev => prev.map(r => 
-                            r.id === updatedRefund.id ? updatedRefund : r
-                        ));
+                    onUpdate={async () => {
+                        await fetchRefunds();
                         setShowDetailModal(false);
                     }}
                 />
