@@ -7,6 +7,12 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
     const [adminNote, setAdminNote] = useState(refund.adminNote || '');
     const [returnReceived, setReturnReceived] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    // Pickup groups have no returned shipment; Ship requires physical inspection.
+    const requiresReturnConfirmation = !refund.groupKey && status === 'COMPLETED';
+    const canSubmit = !loading && status !== refund.status &&
+        (!requiresReturnConfirmation || returnReceived);
+
 
     const getStatusClass = (status) => {
         switch (status) {
@@ -44,10 +50,13 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
     };
 
     const handleUpdateRefund = async () => {
-        if (status === refund.status && adminNote === (refund.adminNote || '')) {
-            onClose();
+        if (!canSubmit) {
+            setError(requiresReturnConfirmation && !returnReceived
+                ? 'Confirm that returned goods were received and inspected before completing the refund.'
+                : 'Select an available next step. Notes are saved with that decision.');
             return;
         }
+        setError('');
 
         setLoading(true);
         try {
@@ -57,10 +66,10 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
             });
 
             const updatedRefund = response.data.refund;
-            onUpdate(updatedRefund);
+            await onUpdate(updatedRefund);
             alert('Refund updated successfully');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to update refund');
+            setError(err.response?.data?.message || 'Failed to update refund');
             console.error('Update refund error:', err);
         } finally {
             setLoading(false);
@@ -75,6 +84,8 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
                     <h2 className="text-2xl font-semibold text-gray-800">Refund Request Details</h2>
                     <button
                         onClick={onClose}
+                        disabled={loading}
+                        aria-label="Close refund details"
                         className="p-2 hover:bg-gray-100 rounded-full transition-colors"
                     >
                         <FaTimes size={20} />
@@ -163,6 +174,18 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
                 <div className="border-t pt-6">
                     <h3 className="font-semibold text-gray-800 mb-4">Admin Actions</h3>
                     
+                    <p className="text-sm text-gray-600 mb-4">Refunds are settled in MODA Loyalty Points only. Approval does not credit Points. {refund.groupKey ? 'This decision applies to the entire Pickup refund group; no returned shipment confirmation is required.' : 'Complete settlement only after receiving and inspecting the returned goods.'}</p>
+                    {refund.status === 'APPROVED' && !refund.groupKey && (
+                        <label className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 mb-4 text-sm text-gray-800">
+                            <input type="checkbox" checked={returnReceived}
+                                onChange={e => { setReturnReceived(e.target.checked); setError(''); }}
+                                disabled={loading} className="mt-1 shrink-0" />
+                            <span>I confirm the returned goods have been received and inspected, and can be restored to saleable stock.</span>
+                        </label>
+                    )}
+                    {refund.returnReceivedAt && <p className="text-sm text-gray-600 mb-3">Return received and inspected: {formatDate(refund.returnReceivedAt)}</p>}
+                    {['PENDING', 'REQUESTED'].includes(refund.status) && <p className="text-sm text-amber-800 mb-3">This historical request requires reconciliation before processing.</p>}
+                    {error && <p role="alert" className="text-sm text-red-700 mb-3">{error}</p>}
                     <div className="space-y-4">
                         <div>
                             <label className="block text-sm font-medium text-gray-600 mb-2">
@@ -170,7 +193,7 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
                             </label>
                             <select
                                 value={status}
-                                onChange={(e) => setStatus(e.target.value)}
+                                onChange={(e) => { setStatus(e.target.value); setError(''); }}
                                 className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 disabled={loading}
                             >
@@ -188,7 +211,7 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
                                 value={adminNote}
                                 onChange={(e) => setAdminNote(e.target.value)}
                                 rows="4"
-                                placeholder="Add notes about this refund decision..."
+                                placeholder="Notes are saved with the next refund decision..."
                                 className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 disabled={loading}
                             />
@@ -206,7 +229,7 @@ const RefundDetailModal = ({ refund, onClose, onUpdate }) => {
                         </button>
                         <button
                             onClick={handleUpdateRefund}
-                            disabled={loading || (status === refund.status && adminNote === (refund.adminNote || ''))}
+                            disabled={!canSubmit}
                             className="flex-1 py-3 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {loading ? 'Updating...' : 'Update Refund'}
