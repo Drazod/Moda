@@ -18,7 +18,7 @@ export default function OrderDialog({ title, onClose, children, small = false })
         if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       }
     }} aria-labelledby={titleId}
-      className={`order-text-scale rounded-2xl bg-[#efe5d6] text-[#23211a] p-6 shadow-2xl backdrop:bg-black/50 max-h-[85vh] overflow-y-auto ${small ? 'w-[min(540px,94vw)]' : 'w-[min(1200px,96vw)]'}`}>
+      className={`order-text-scale rounded-2xl bg-[#efe5d6] text-[#23211a] p-5 sm:p-6 shadow-2xl backdrop:bg-black/50 max-h-[90dvh] overflow-y-auto dashboard-scroll ${small ? 'w-[min(540px,94vw)]' : 'w-[min(1320px,96vw)]'}`}>
       <div className="flex justify-between items-start gap-4 mb-5">
         <h2 id={titleId} className="text-2xl font-semibold text-[#514787]">{title}</h2>
         <button type="button" onClick={onClose} aria-label="Close order details" className="p-2 hover:bg-[#e6dac4] rounded-full transition-colors shrink-0"><FaTimes size={20} /></button>
@@ -28,7 +28,7 @@ export default function OrderDialog({ title, onClose, children, small = false })
   );
 }
 
-export function ReceiptConfirmation({item, onClose, onConfirmed}) {
+export function ReceiptConfirmation({item, onClose, onConfirmed, onError}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const cod = item.method?.toUpperCase() === 'COD';
@@ -40,7 +40,8 @@ export function ReceiptConfirmation({item, onClose, onConfirmed}) {
       await axiosInstance.post(`/shipping/${item.transactionDetailId}/received`, {received:true, paymentCollected:cod});
       onConfirmed();
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not confirm receipt. Please refresh and retry.');
+      const message=err.response?.data?.message || 'Could not confirm receipt. Please refresh and retry.';
+      setError(message);onError?.(message);
     } finally { setBusy(false); }
   };
   return <OrderDialog small title={label} onClose={() => { if (!busy) onClose(); }}>

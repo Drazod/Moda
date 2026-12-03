@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, {
   createContext,
   useContext,
@@ -64,9 +65,9 @@ const fetchCanonical = async () => {
 };
 
 // Reuse the same brown product notice for cart additions and delivery changes.
-export function showCartNotice(toastPayload, message) {
+export function showCartNotice(toastPayload, message, container = null) {
   return toast.custom(
-        (t) => (
+        (t) => { const notice = (
           <div
             className={`${
               t.visible ? "animate-enter" : "animate-leave"
@@ -75,6 +76,7 @@ export function showCartNotice(toastPayload, message) {
               background: "#434237", // nền đậm
               color: "#fff",
               borderColor: "#BFAF92", // viền be
+              ...(container ? {position:"fixed",top:16,right:16,zIndex:999999,maxWidth:"min(420px,90vw)"} : {}),
             }}
             role="status"
             aria-live="polite"
@@ -108,7 +110,7 @@ export function showCartNotice(toastPayload, message) {
               Dismiss
             </button>
           </div>
-        ),
+        ); return container ? createPortal(notice, container) : notice; },
         { duration: 2200, position: "top-right" }
       );
 }

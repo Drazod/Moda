@@ -5,13 +5,14 @@ import Sidebar from "../components/user/sidebar";
 import axiosInstance from '../configs/axiosInstance';
 import { FiExternalLink, FiRefreshCw, FiMessageSquare, FiCheckCircle } from "react-icons/fi";
 import RefundModal from "../components/user/refundModal";
-import { deliveryStatusClass } from "../utils/deliveryStatus";
-import toast from "react-hot-toast";
+import { deliveryStatusClass, transactionDateTime } from "../utils/deliveryStatus";
+import { showCartNotice } from "../context/CartContext";
 import CommentModal from "../components/user/commentModal";
 
-const ITEM_GRID = "grid grid-cols-[20px_60px_minmax(180px,1fr)_120px_65px_85px_150px_208px] min-w-[1050px]";
+const ITEM_GRID = "grid grid-cols-[20px_60px_minmax(180px,1fr)_150px_60px_155px_165px_208px] min-w-[1180px]";
 
 export default function TransactionHistoryPage() {
+  const notifyAction = (title,message) => showCartNotice({name:title},message,document.querySelector('dialog[open]'));
   const [receiptItem, setReceiptItem] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [transactions, setTransactions] = useState([]);
@@ -95,50 +96,19 @@ export default function TransactionHistoryPage() {
   };
 
   const handleCommentSubmit = async (commentData) => {
-    await axiosInstance.post('/comments/submit', commentData);
-    setShowCommentModal(false);
-    setSelectedTransaction(null);
-    setRefreshVersion(v => v + 1);
-    toast.success('Review submitted successfully!');
+    try {
+      await axiosInstance.post('/comments/submit', commentData);
+      setShowCommentModal(false); setSelectedTransaction(null); setRefreshVersion(v=>v+1);
+      notifyAction('Review submitted','Thank you for sharing your review.');
+    } catch(error) {notifyAction('Review not submitted',error.response?.data?.message || 'Please try again.');throw error;}
   };
 
   const onRefundSubmit = async (refundData) => {
-    try {
-      await axiosInstance.post('/refund/request', refundData);
-      setShowRefundModal(false);
-      setSelectedTransaction(null);
-      // Refresh transactions to show updated refund quantities
-      const res = await axiosInstance.get('/user/transactions');
-      if (Array.isArray(res.data?.transactions)) {
-        const orders = res.data.transactions.map(transaction => ({
-          orderId: transaction.orderId,
-          date: transaction.date,
-          time: transaction.time,
-          totalPrice: transaction.price,
-            pointsUsed: transaction.pointsUsed || 0,
-            method: transaction.method,
-            paymentStatus: transaction.paymentStatus,
-            cancellationSettlementPending: transaction.cancellationSettlementPending,
-            couponCode: transaction.couponCode,
-          canRefundAny: transaction.canRefundAny,
-          items: transaction.items.map(item => ({
-            ...item,
-            transactionId: transaction.orderId,
-            orderId: transaction.orderId,
-            date: transaction.date,
-            time: transaction.time,
-            id: item.transactionDetailId
-          }))
-        }));
-        setTransactions(orders);
-        setGroupedTransactions(orders);
-      }
-      // Switch to refunds tab to show the new request
-      setActiveTab('refunds');
-    } catch (error) {
-      console.error("Failed to submit refund request:", error);
-      throw error; // Re-throw to let RefundModal handle the error display
-    }
+    // Previously POST and history GET shared a catch; a refresh failure must not report a successful request as failed.
+    try { await axiosInstance.post('/refund/request', refundData); }
+    catch(error) {notifyAction('Refund request not submitted',error.response?.data?.message || 'Please try again.');throw error;}
+    setShowRefundModal(false);setSelectedTransaction(null);setRefreshVersion(v=>v+1);setActiveTab('refunds');
+    notifyAction('Refund requested','Your request is awaiting approval.');
   };
 
   return (
@@ -210,8 +180,9 @@ export default function TransactionHistoryPage() {
                       {order.pointsUsed > 0 && <div className="text-xs font-medium mt-1">Points used: {order.pointsUsed.toLocaleString("en-US")}</div>}
                     </div>
                     <div className="text-base">
-                      {order.items.some(i=>i.refundedQuantity>0) && <p className="text-xs text-[#514787]">{order.items.reduce((sum,i)=>sum+(i.refundedQuantity||0),0)} {order.items.reduce((sum,i)=>sum+(i.refundedQuantity||0),0) === 1 ? 'item' : 'items'} Refunded</p>}
+                      {order.items.some(i=>i.refundedQuantity>0) && <p className="inline-block rounded-full px-3 py-1 mb-2 text-xs font-semibold bg-[#f1d9e4] text-[#913f65]">{order.items.reduce((sum,i)=>sum+(i.refundedQuantity||0),0)} {order.items.reduce((sum,i)=>sum+(i.refundedQuantity||0),0) === 1 ? 'item' : 'items'} Refunded</p>}
                       <div className="flex flex-col items-start gap-2">
+                        {[...new Set(order.items.map(item=>item.refundStatus))].filter(status=>['REQUESTED','AWAITING_APPROVAL','APPROVED'].includes(status)).map(status=><span key={`refund-${status}`} className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${deliveryStatusClass(status==='REQUESTED'?'AWAITING_APPROVAL':status)}`}>{status==='APPROVED'?'Approved':'Awaiting Approval'}</span>)}
                         {(order.items.every(item => item.state === 'COMPLETE') ? ['Completed'] :
                           [...new Set(order.items.map(item => item.deliveryStatus || item.state))].sort((a, b) => (a === 'Order Placed' ? -1 : b === 'Order Placed' ? 1 : 0))
                         ).map(label => (
@@ -231,17 +202,19 @@ export default function TransactionHistoryPage() {
                   {/* Expanded Items */}
                   {isExpanded && (
                     <OrderDialog title={`Order ${order.orderId}`} onClose={() => setActiveOrderId(null)}>
-                      <div className="mb-5 space-y-1">
+                      <div className="mb-5 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.7fr)] gap-5 items-start"><div className="space-y-2 leading-relaxed">
                         <p>{order.date} · {order.time}</p>
                         <p>Payment method: <strong>{order.method?.toLowerCase() === 'vnpay' ? 'VNPay' : order.method || 'Unavailable'}</strong></p>
                         <p>Payment Status: <strong>{order.items[0]?.paymentStatusLabel || order.paymentStatus || 'Unverified'}</strong></p>
                         <p>Total Price: <strong>{order.totalPrice}</strong></p>
                         {order.items[0]?.pickupDeadline && <p>Pickup by: <strong>{new Date(order.items[0].pickupDeadline).toLocaleString()}</strong> (72 hours after confirmed payment)</p>}
-                        {order.items.some(item=>item.refundLocked) && <p className="text-[#8a2929]">Refund under review. Pickup handover is locked.</p>}
                         {order.couponCode && <p>Voucher: {order.couponCode}</p>}
                         {order.subtotal != null && <p>Subtotal: {order.subtotal.toLocaleString('en-US')} VND</p>}
                         {order.voucherDiscount != null && <p>Voucher discount: −{order.voucherDiscount.toLocaleString('en-US')} VND</p>}
-                      </div>
+                      </div><aside className="flex flex-col items-end gap-3 text-right">
+                        {order.items.some(item=>item.refundLocked) && <p role="status" className="w-fit max-w-full rounded-xl border border-[#d5a8bf] bg-[#f1d9e4] px-4 py-3 text-sm leading-relaxed text-[#913f65]">{order.items.some(item=>item.deliveryType==='PICKUP') ? <><span className="block">Refund under review.</span><span className="block">Pickup handover is locked.</span></> : <><span className="block">Refund under review. Another request is locked</span><span className="block">while this request is processed.</span></>}</p>}
+                        {order.items.some(item=>item.refundedQuantity>0) && <p className="w-fit max-w-full rounded-xl border border-[#d5a8bf] bg-[#f1d9e4] px-4 py-2 font-semibold text-[#913f65]">{order.items.reduce((sum,item)=>sum+(item.refundedQuantity||0),0)} {order.items.reduce((sum,item)=>sum+(item.refundedQuantity||0),0)===1 ? 'item' : 'items'} Refunded</p>}
+                      </aside></div>
                     <div className="bg-[#f9f7f1] px-3 py-2 overflow-x-auto rounded-lg">
                       <div className={`${ITEM_GRID} text-[16.56px] font-bold text-[#434237] mb-2`}>
                         <div className=""></div>
@@ -274,8 +247,8 @@ export default function TransactionHistoryPage() {
                             <div className="text-center text-[#434237]">
                               {quantity}
                             </div>
-                            <div className="text-center text-[#434237]">
-                              {item.refundedQuantity === quantity ? 'Refunded' : item.refundedQuantity > 0 ? `${item.refundedQuantity}/${quantity} Refunded` : item.refundStatus === 'AWAITING_APPROVAL' ? 'Awaiting Approval' : item.refundStatus === 'APPROVED' ? 'Approved' : 0}
+                            <div className="text-center text-[#434237] px-2"><span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${item.refundedQuantity > 0 ? 'bg-[#f1d9e4] text-[#913f65]' : item.refundStatus === 'AWAITING_APPROVAL' ? 'bg-yellow-100 text-yellow-800' : item.refundStatus === 'APPROVED' ? 'bg-blue-100 text-blue-900' : ''}`}>
+                              {item.refundedQuantity === quantity ? 'Refunded' : item.refundedQuantity > 0 ? `${item.refundedQuantity}/${quantity} Refunded` : item.refundStatus === 'AWAITING_APPROVAL' ? 'Awaiting Approval' : item.refundStatus === 'APPROVED' ? 'Approved' : 0}</span>
                             </div>
                             <div className="text-right pr-4 whitespace-nowrap font-bold text-[#434237]">
                               {item.unitPrice || (item.price ? `${item.price.toLocaleString('vi-VN')} VND` : 'N/A')}
@@ -332,48 +305,28 @@ export default function TransactionHistoryPage() {
           {/* Refunds Tab */}
           {activeTab === 'refunds' && (
             <>
-              {/* Refunds Header */}
-              <div className="rounded-t-2xl bg-[#23211A] flex items-center px-6" style={{minHeight:'58px'}}>
-                <div className="w-[120px] text-white font-semibold text-lg">Refund ID</div>
-                <div className="flex-1 text-white font-semibold text-lg">Item</div>
-                <div className="w-[100px] text-white font-semibold text-lg">Quantity</div>
-                <div className="w-[120px] text-white font-semibold text-lg">Amount</div>
-                <div className="w-[100px] text-white font-semibold text-lg">Status</div>
-                <div className="w-[160px] text-white font-semibold text-lg">Date</div>
+              <div className="history-refund-grid bg-[#23211A] text-white font-semibold text-lg rounded-t-2xl min-h-[58px]">
+                <div>Refund ID</div><div>Item</div><div>Quantity</div><div>Amount</div><div>Status</div><div>Date</div>
               </div>
-              <div className="px-6 pt-2 pb-4">
-                {refundHistory.map((refund, idx) => (
-                  <div key={refund.id || idx} className="flex items-center border-b border-[#e6dac4] py-3 hover:bg-[#efe5d6] transition">
-                    <div className="w-[120px] font-semibold text-base text-[#fff]" style={{color:'#fff', fontWeight:600}}>#{refund.id}</div>
-                    <div className="flex-1 text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>{refund.item}</div>
-                    <div className="w-[100px] text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>{refund.quantity}</div>
-                    <div className="w-[120px] text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>
-                      {refund.pointsReturned?.toLocaleString('vi-VN')} Points{refund.earnedPointsReversed>0 && <p className="text-xs">−{refund.earnedPointsReversed} earned Points</p>}
-                    </div>
-                    <div className="w-[100px] text-base">
-                      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                        refund.status === 'APPROVED' ? 'bg-green-100 text-green-800' :
-                        refund.status === 'REJECTED' ? 'bg-red-100 text-red-800' :
-                        refund.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
-                        'bg-gray-100 text-gray-800'
-                      }`}>
-                        {refund.status === 'AWAITING_APPROVAL' ? 'Awaiting Approval' : refund.status}
-                      </span>
-                    </div>
-                    <div className="w-[160px] text-base text-[#fff] opacity-80" style={{color:'#fff', opacity:0.8}}>
-                      {new Date(refund.createdAt).toLocaleDateString()}
-                    </div>
-                  </div>
-                ))}
-                {refundHistory.length === 0 && (
-                  <div className="py-8 text-center text-gray-500">No refund requests found.</div>
-                )}
+              <div className="pt-3">
+                {refundHistory.map(refund => {
+                  const stamp=transactionDateTime(refund.createdAt);
+                  const label={AWAITING_APPROVAL:'Awaiting Approval',REQUESTED:'Requested',PENDING:'Pending',APPROVED:'Approved',REJECTED:'Rejected',COMPLETED:'Refunded'}[refund.status] || refund.status;
+                  const color=refund.status==='COMPLETED' ? deliveryStatusClass('Refunded') : refund.status==='REJECTED' ? 'bg-red-100 text-red-800' : refund.status==='APPROVED' ? 'bg-blue-100 text-blue-900' : 'bg-yellow-100 text-yellow-800';
+                  return <div key={refund.id} className="history-refund-grid history-refund-row text-[#434237] text-base">
+                    <div className="font-semibold">#{refund.id}</div><div className="min-w-0 break-words">{refund.item}</div><div>{refund.quantity}</div>
+                    <div className="font-semibold">{refund.pointsReturned?.toLocaleString('vi-VN')} Points{refund.earnedPointsReversed>0 && <p className="text-xs font-normal mt-1">−{refund.earnedPointsReversed.toLocaleString('vi-VN')} earned Points</p>}</div>
+                    <div><span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${color}`}>{label}</span></div>
+                    <div><p className="text-sm">{stamp.date}</p><p className="text-xs text-[#676155]">{stamp.time}</p></div>
+                  </div>;
+                })}
+                {refundHistory.length===0 && <div className="py-8 text-center text-[#676155]">No refund requests found.</div>}
               </div>
             </>
           )}
         </div>
 
-        {receiptItem && <ReceiptConfirmation item={receiptItem} onClose={() => setReceiptItem(null)} onConfirmed={() => { setReceiptItem(null); setRefreshVersion(v => v + 1); }} />}
+        {receiptItem && <ReceiptConfirmation item={receiptItem} onClose={() => setReceiptItem(null)} onError={message=>notifyAction('Receipt not confirmed',message)} onConfirmed={() => { notifyAction('Receipt confirmed','Delivery status updated to Completed.');setReceiptItem(null); setRefreshVersion(v => v + 1); }} />}
 
         {/* Refund Modal */}
         {showRefundModal && (

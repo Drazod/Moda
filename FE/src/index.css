@@ -371,3 +371,11 @@ input:-webkit-autofill:focus {
 
 .transaction-scroll [role="button"].history-order-grid:hover,
 .transaction-scroll [role="button"].history-order-grid:focus-visible { background: #f5f1e8; }
+
+/* Refund history shares the Orders palette and internal scrolling. */
+.history-refund-grid { display:grid; grid-template-columns:145px minmax(230px,1fr) 115px 190px 190px 220px; gap:24px; align-items:center; min-width:1260px; padding:18px 24px; line-height:1.4; }
+.transaction-scroll > .history-refund-grid { position:sticky; top:0; z-index:1; }
+.history-refund-row { margin-bottom:14px; border-radius:12px; background:#d1c4ac; padding-top:22px; padding-bottom:22px; transition:background .15s; }
+.history-refund-row:hover { background:#f5f1e8; }
+
+.transaction-scroll > .history-refund-grid > div { white-space:nowrap; }

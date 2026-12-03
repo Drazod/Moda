@@ -52,7 +52,7 @@ const CommentModal = ({ transaction, onClose, onSubmit }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-      <div className="bg-[#efe5d6] rounded-2xl p-8 w-full max-w-md mx-4">
+      <div className="bg-[#efe5d6] rounded-2xl p-6 sm:p-8 w-full max-w-[640px] max-h-[90dvh] overflow-y-auto dashboard-scroll mx-4">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-semibold text-[#514787]">Write a Review</h2>
           <button
