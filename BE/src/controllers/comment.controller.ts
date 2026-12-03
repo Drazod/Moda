@@ -1,3 +1,4 @@
+import { formatOrderCode } from '../services/fulfillmentPolicy.services';
 import { Request, Response } from 'express';
 import { prisma } from '..';
 
@@ -10,11 +11,11 @@ export const submitComment = async (req: Request, res: Response) => {
 
     const { transactionDetailId, content, rating } = req.body;
 
-    if (!transactionDetailId || !content || !rating) {
+    if (!Number.isSafeInteger(transactionDetailId) || transactionDetailId < 1 || typeof content !== 'string' || !content.trim() || content.trim().length > 1024) {
       return res.status(400).json({ message: 'Transaction detail ID, content, and rating are required' });
     }
 
-    if (rating < 1 || rating > 5) {
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       return res.status(400).json({ message: 'Rating must be between 1 and 5' });
     }
 
@@ -259,7 +260,7 @@ export const updateComment = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Content and rating are required' });
     }
 
-    if (rating < 1 || rating > 5) {
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       return res.status(400).json({ message: 'Rating must be between 1 and 5' });
     }
 
@@ -423,7 +424,7 @@ export const getCommentableItems = async (req: Request, res: Response) => {
       quantity: item.quantity,
       price: item.price,
       purchaseDate: item.transaction.createdAt,
-      orderId: `#${item.transaction.id}`
+      orderId: formatOrderCode(item.transaction.id)
     }));
 
     res.status(200).json({

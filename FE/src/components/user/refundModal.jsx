@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 const RefundModal = ({ transaction, onClose, onSubmit }) => {
   const pickup = transaction?.deliveryType === 'PICKUP';
   const [acceptPoints, setAcceptPoints] = useState(false);
-  const maxQuantity = transaction?.availableForRefund || ((transaction?.originalQuantity || transaction?.quantity || 0) - (transaction?.refundedQuantity || 0));
+  const maxQuantity = transaction?.availableForRefund ?? ((transaction?.originalQuantity || transaction?.quantity || 0) - (transaction?.refundedQuantity || 0));
   const [formData, setFormData] = useState({
     quantity: pickup ? maxQuantity : Math.min(1, maxQuantity),
     reason: ''
@@ -17,7 +17,7 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
     setError('');
     
     if (!acceptPoints) {setError('Please confirm the Loyalty Points refund policy');setLoading(false);return;}
-    if (formData.quantity > maxQuantity) {
+    if (!Number.isSafeInteger(formData.quantity) || formData.quantity < 1 || formData.quantity > maxQuantity) {
       setError(`Cannot refund more than ${maxQuantity} items`);
       setLoading(false);
       return;
@@ -58,7 +58,7 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
     
     setFormData(prev => ({
       ...prev,
-      [name]: value
+      [name]: name === 'quantity' ? (value === '' ? '' : Number(value)) : value
     }));
   };
 
@@ -69,11 +69,11 @@ const RefundModal = ({ transaction, onClose, onSubmit }) => {
         
         <div className="mb-4 p-4 bg-[#BFAF92] rounded-lg">
           <h3 className="font-semibold text-[#434237]">Item Details</h3>
-          <p className="text-sm text-gray-700">Order: #{transaction?.transactionId || transaction?.orderId}</p>
+          <p className="text-sm text-gray-700">Order: {String(transaction?.transactionId || transaction?.orderId || '').replace(/^#?/, '#')}</p>
           <p className="text-sm text-gray-700">Item: {transaction?.clothesName || transaction?.itemName || transaction?.clothes?.name}</p>
           {transaction?.size && <p className="text-sm text-gray-700">Size: {transaction.size}</p>}
           {transaction?.color && <p className="text-sm text-gray-700">Color: {transaction.color}</p>}
-          <p className="text-sm text-gray-700">Unit Price: {(transaction?.unitPrice || transaction?.price)?.toLocaleString('vi-VN')} VND</p>
+          <p className="text-sm text-gray-700">Unit Price: {typeof transaction?.unitPrice === 'string' ? transaction.unitPrice : `${Number(transaction?.price || 0).toLocaleString('vi-VN')} VND`}</p>
           <div className="mt-2 text-sm">
             <span className="text-green-600 font-semibold">Available for refund: {maxQuantity} / {transaction?.originalQuantity || transaction?.quantity}</span>
             {transaction?.refundedQuantity > 0 && (
