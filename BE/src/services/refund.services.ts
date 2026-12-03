@@ -27,7 +27,7 @@ export async function snapshotRefunds(tx:any, id:number) {
 export function refundEligible(order:any,line:any, now=new Date()) {
   if(order.fulfillmentPolicyVersion!==1||order.paymentStatus!=='PAID')return false;
   const state=effectiveState(order,line.shipping,now);
-  return line.shipping?.type==='PICKUP'?state==='AWAITING_PICKUP'&&!!order.pickupDeadline&&new Date(order.pickupDeadline)>now:state==='COMPLETE';
+  return line.shipping?.type==='PICKUP'?state==='AWAITING_PICKUP'&&!!order.pickupDeadline&&new Date(order.pickupDeadline)>now:state==='COMPLETE'&&!!line.shipping?.receiptConfirmedAt;
 }
 export async function lockedOrder(tx:any,id:number) {
   await tx.$queryRaw`SELECT id FROM \`Transaction\` WHERE id = ${id} FOR UPDATE`;

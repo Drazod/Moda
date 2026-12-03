@@ -1,3 +1,4 @@
+import { formatOrderCode } from '../services/fulfillmentPolicy.services';
 
 import { Request, Response } from "express";
 import { prisma } from "..";
@@ -52,6 +53,7 @@ export const getNotices = async (req: Request, res: Response) => {
     const invoiceByOrder = new Map(payments.map(p => [p.transactionId, p.txnRef]));
     const transactionByOrder = new Map(payments.map(p => [p.transactionId, p.gatewayTransactionNo]));
     res.json(notices.map(notice => ({ ...notice,
+      subtitle: notice.subtitle?.replace(/^Order #(\d+)$/, (_, id) => `Order ${formatOrderCode(Number(id))}`) ?? notice.subtitle,
       transactionCode: notice.userId === userId
         ? transactionByOrder.get(Number(/^Order #(\d+)$/.exec(notice.subtitle || '')?.[1])) || null : null,
       invoiceNumber: notice.userId === userId

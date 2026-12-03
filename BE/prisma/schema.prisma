@@ -284,6 +284,7 @@ enum InventorySource {
 }
 
 model Shipping {
+  receiptConfirmedAt DateTime? // Owner confirmed receipt (and COD payment); never backfilled from Admin status.
   id                  Int               @id @default(autoincrement())
   address             String            @db.VarChar(1024)
   userId              Int

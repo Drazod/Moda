@@ -1,5 +1,6 @@
 // Explicit local DB integration. Every fixture and order is rolled back.
 require('dotenv/config');
+const dbUrl=new URL(process.env.DATABASE_URL);if(!['127.0.0.1','localhost'].includes(dbUrl.hostname)||dbUrl.port!=='3307'||dbUrl.pathname!=='/moda_dev')throw Error('Integration tests require local moda_dev:3307');
 const {test,after}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('fs'),Module=require('module'),ts=require('typescript');
 require.extensions['.ts']=(module,file)=>module._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,file);
@@ -126,7 +127,9 @@ test('COD state machine enforces preparation, collection and idempotent completi
  const step=async(state,paymentCollected)=>{const res=response();await shipping.updateShippingState({user:{id:f.other.id,role:'HOST'},params:{id:String(detail.id)},body:{state,paymentCollected}},res);return res;};
  assert.equal((await step('COMPLETE',true)).code,409);
  assert.equal((await step('PREPARING')).code,200);assert.equal((await step('SHIPPING')).code,200);
- assert.equal((await step('COMPLETE',false)).code,400);assert.equal((await step('COMPLETE',true)).code,200);
+ assert.equal((await step('COMPLETE',true)).code,409);
+ const receive=async(paymentCollected)=>{const r=response();await shipping.confirmDeliveryReceived({user:{id:f.user.id},params:{id:String(detail.id)},body:{received:true,paymentCollected}},r);return r;};
+ assert.equal((await receive(false)).code,400);assert.equal((await receive(true)).code,200);assert.equal((await receive(true)).code,200);
  assert.equal((await step('COMPLETE',true)).code,409);
  assert.equal((await tx.transaction.findUnique({where:{id:orderId}})).paymentStatus,'PAID');
  assert.equal(await tx.pointHistory.count({where:{transactionId:orderId,type:'EARNED_PAYMENT'}}),1);

@@ -32,12 +32,19 @@ export function allowedNextStates(order:any, shipping:any, now=new Date()): stri
   }
   if(state==='ORDERED') return ['PREPARING'];
   if(state==='PREPARING') return ['SHIPPING'];
-  if(state==='SHIPPING') return order.method.toUpperCase()==='COD'||order.paymentStatus==='PAID'?['COMPLETE']:[];
+  // Ship completion belongs to the order owner through receipt confirmation.
+  if(state==='SHIPPING') return [];
   return [];
+}
+export function canConfirmReceipt(order:any, shipping:any) {
+  return [0,1].includes(order.fulfillmentPolicyVersion) && shipping?.type==='SHIP' && shipping.State==='SHIPPING'
+    && !(order.transactionDetails||[]).some((l:any)=>l.shipping?.type!=='SHIP')
+    && ((order.method.toUpperCase()==='COD'&&['PAYMENT_DUE','PAID'].includes(order.paymentStatus))||(order.method.toUpperCase()==='VNPAY'&&order.paymentStatus==='PAID'))
+    && !(order.transactionDetails||[]).some((l:any)=>(l.refunds||[]).some((r:any)=>['REQUESTED','AWAITING_APPROVAL','APPROVED'].includes(r.status)));
 }
 export function deliveryView(order:any, shipping:any) {
   const state=effectiveState(order,shipping);
-  return {state,deliveryStatus:DELIVERY_LABELS[state]||state,paymentStatus:order.paymentStatus,
+  return {state,canConfirmReceipt:canConfirmReceipt(order,shipping),receiptConfirmedAt:shipping?.receiptConfirmedAt || null,deliveryStatus:DELIVERY_LABELS[state]||state,paymentStatus:order.paymentStatus,
     paymentStatusLabel:PAYMENT_LABELS[order.paymentStatus]||'Unverified',pickupDeadline:order.pickupDeadline,
     completionDescription:state==='COMPLETE'?(shipping.type==='PICKUP'?'Collected at store':order.method.toUpperCase()==='COD'?(order.fulfillmentPolicyVersion===0&&order.paymentStatus!=='PAID'?'Delivery recorded; payment unverified':'Delivered and paid'):'Delivered'):null,
     allowedNextStates:allowedNextStates(order,shipping),
@@ -53,4 +60,9 @@ export async function expirePickupOrders(prisma:any) {
     const fresh=await tx.transaction.findUnique({where:{id:order.id}});
     if(fresh?.pickupDeadline && fresh.pickupDeadline<=new Date() && !await tx.refund.count({where:{transactionDetail:{transactionId:order.id},status:{in:['REQUESTED','AWAITING_APPROVAL','APPROVED']}}})) await tx.shipping.updateMany({where:{transactionDetail:{transactionId:order.id},type:'PICKUP',State:'AWAITING_PICKUP'},data:{State:'UNSUPPORTED'}});
   });
+}
+
+// Display only: database keys and payment references stay numeric and unchanged.
+export function formatOrderCode(id:number) {
+  return `#${id>0 && id<=23 ? String(id).padStart(3,'0') : id}`;
 }
