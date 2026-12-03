@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { Login, Register, changePassword, someFunction, changeIdentity, rollbackPassword, forgotPassword, verifyResetOtp, resetPassword } from '../controllers/auth.controller';
-import { verifyOtp } from '../controllers/auth.controller';
+import { verifyOtp, resendVerification } from '../controllers/auth.controller';
 
 import authMiddleware from '../middlewares/authentication';
+import { authAttemptLimit } from '../middlewares/authAttemptLimit';
 
 const userRoute: Router = Router();
 
@@ -53,7 +54,7 @@ const userRoute: Router = Router();
  *       500:
  *         description: Internal server error
  */
-userRoute.post('/register', Register);
+userRoute.post('/register', authAttemptLimit(5), Register);
 
 /**
  * @swagger
@@ -80,7 +81,8 @@ userRoute.post('/register', Register);
  *       500:
  *         description: Internal server error
  */
-userRoute.post('/verify-otp', verifyOtp);
+userRoute.post('/verify-otp', authAttemptLimit(10), verifyOtp);
+userRoute.post('/resend-otp', authAttemptLimit(3), resendVerification);
 
 /**
  * @swagger
@@ -122,7 +124,7 @@ userRoute.post('/verify-otp', verifyOtp);
  *       500:
  *         description: Internal server error
  */
-userRoute.post('/login', Login);
+userRoute.post('/login', authAttemptLimit(20), Login);
 
 /**
  * @swagger
@@ -261,7 +263,7 @@ userRoute.get('/me', [authMiddleware], someFunction);
  *       500:
  *         description: Internal server error
  */
-userRoute.put('/:id/changeProfile', changeIdentity);
+userRoute.put('/:id/changeProfile', authMiddleware, changeIdentity);
 
 /**
  * @swagger
@@ -300,7 +302,7 @@ userRoute.put('/:id/changeProfile', changeIdentity);
  *       500:
  *         description: Internal server error
  */
-userRoute.post('/forgot-password', forgotPassword);
+userRoute.post('/forgot-password', authAttemptLimit(3), forgotPassword);
 
 /**
  * @swagger
@@ -346,7 +348,7 @@ userRoute.post('/forgot-password', forgotPassword);
  *       500:
  *         description: Internal server error
  */
-userRoute.post('/verify-reset-otp', verifyResetOtp);
+userRoute.post('/verify-reset-otp', authAttemptLimit(10), verifyResetOtp);
 
 /**
  * @swagger

@@ -6,12 +6,15 @@ import jwt from "jsonwebtoken";
 import { hashSync, compareSync } from "bcryptjs";
 import { JWT_SECRET } from "../configs";
 import { toPublicUser } from "../utils/publicUser";
+import { profilePatch } from "../utils/profilePatch";
+import { randomInt } from "node:crypto";
 
 export const Register = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { email, password, name, phone, address } = req.body;
+        const { password, name, phone, address } = req.body;
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
-        if (!email || !password || !name) {
+        if (!email || !email.includes('@') || typeof password !== 'string' || typeof name !== 'string' || !name.trim()) {
             return res.status(400).json({ message: "All fields are required" });
         }
         if (password.length < 6) {
@@ -24,33 +27,17 @@ export const Register = async (req: Request, res: Response, next: NextFunction) 
         });
 
         if (user) {
-            // If user exists and is disabled (add your state field, e.g. isActive or isVerified)
-            if (user.isVerified === false) { // or use your own state field
-                // Reactivate account
-                const otp = Math.floor(100000 + Math.random() * 900000).toString();
-                const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
-                await prisma.user.update({
-                    where: { id: user.id },
-                    data: {
-                        name,
-                        password: hashSync(password, 10),
-                        phone,
-                        address: address || "N/A",
-                        otpCode: otp,
-                        otpExpiry: otpExpiry,
-                        isVerified: false // or your own state field
-                    }
-                });
-                const { sendOtpEmail } = await import('../utils/email');
-                await sendOtpEmail(email, otp);
-                return res.status(200).json({ message: "Account reactivated. Please check your email for the OTP code." });
+    // Legacy reactivation is intentionally retired: only OTP verification may unlock this account.
+    if (!user.isVerified) {
+                return res.status(409).json({ code: 'EMAIL_VERIFICATION_REQUIRED', email: user.email,
+                    message: 'This account is awaiting verification. Verify your email or request a new code.' });
             }
             // If user is active, block registration
             return res.status(400).json({ message: "User already exists" });
         }
 
         // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = randomInt(100000, 1000000).toString();
         const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes from now
 
         user = await prisma.user.create({
@@ -58,8 +45,8 @@ export const Register = async (req: Request, res: Response, next: NextFunction) 
                 name,
                 email,
                 password: hashSync(password, 10),
-                phone,
-                address: address || "N/A",
+                phone: typeof phone === 'string' ? phone.trim() : 'N/A',
+                address: typeof address === 'string' && address.trim() ? address.trim() : 'N/A',
                 otpCode: otp,
                 otpExpiry: otpExpiry,
                 isVerified: false // or your own state field
@@ -78,8 +65,9 @@ export const Register = async (req: Request, res: Response, next: NextFunction) 
 // OTP verification endpoint
 export const verifyOtp = async (req: Request, res: Response) => {
     try {
-        const { email, otp } = req.body;
-        if (!email || !otp) {
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const { otp } = req.body;
+        if (!email || typeof otp !== 'string' || !/^\d{6}$/.test(otp)) {
             return res.status(400).json({ message: "Email and OTP are required" });
         }
         const user = await prisma.user.findUnique({ where: { email } });
@@ -98,14 +86,12 @@ export const verifyOtp = async (req: Request, res: Response) => {
         if (user.otpExpiry < new Date()) {
             return res.status(400).json({ message: "OTP expired" });
         }
-        const updatedUser = await prisma.user.update({
-            where: { email },
-            data: {
-                isVerified: true,
-                otpCode: null,
-                otpExpiry: null
-            }
+        const verified = await prisma.user.updateMany({
+            where: {id: user.id, isVerified: false, otpCode: otp, otpExpiry: {gt: new Date()}},
+            data: {isVerified: true, otpCode: null, otpExpiry: null}
         });
+        if (verified.count !== 1) return res.status(400).json({message: 'This code has expired or already been used'});
+        const updatedUser = await prisma.user.findUnique({where: {id: user.id}});
 
         // Generate JWT token after successful verification
         if (!JWT_SECRET) {
@@ -113,20 +99,22 @@ export const verifyOtp = async (req: Request, res: Response) => {
         }
         const token = jwt.sign(
             {
-                id: updatedUser.id,
-                email: updatedUser.email,
+                id: updatedUser!.id,
+                email: updatedUser!.email,
             },
             JWT_SECRET,
             { expiresIn: "1h" }
         );
-    return res.status(200).json({ user: updatedUser, token });
+    return res.status(200).json({ user: toPublicUser(updatedUser), token });
     } catch (error) {
         res.status(500).json({ message: "Internal server error" });
     }
 };
 export const Login = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || typeof password !== 'string' || !password) return res.status(400).json({message: 'Email and password are required'});
 
     let user = await prisma.user.findFirst({
       where: {
@@ -140,6 +128,8 @@ export const Login = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Password is incorrect" });
     }
     
+    if (!user.isVerified) return res.status(403).json({ code: 'EMAIL_VERIFICATION_REQUIRED', email: user.email,
+      message: 'Verify your email before signing in.' });
     if (!JWT_SECRET) {
       return res.status(500).json({ message: "JWT secret is not defined" });
     }
@@ -291,23 +281,35 @@ export const rollbackPassword = async (req: Request, res: Response) => {
 }
 
 export const changeIdentity = async (req: Request, res: Response) => {
+    if (!req.user) return res.status(401).json({message: 'User not authenticated'});
+    if (Number(req.params.id) !== req.user.id) return res.status(403).json({message: 'You can only update your own profile'});
+    let patch: Record<string, string>;
+    try { patch = profilePatch(req.body); }
+    catch (error) { return res.status(400).json({message: (error as Error).message}); }
+    if (!Object.keys(patch).length) return res.status(400).json({message: 'No profile changes supplied'});
     try {
-        const { name, phone, address } = req.body;
-        const user = await prisma.user.update({
-            where: {
-                id: parseInt(req.params.id)
-            },
-            data: {
-                name,
-                phone,
-                address
-            }
-        });
-        res.status(200).json(user);
-    } catch (error) {
-        res.status(500).json({ message: "Internal server error" });
-    }
-}
+        const user = await prisma.user.update({where: {id: req.user.id}, data: patch});
+        return res.status(200).json(toPublicUser(user));
+    } catch { return res.status(500).json({message: 'Internal server error'}); }
+};
+
+// Resend never changes password, identity or verification state.
+export const resendVerification = async (req: Request, res: Response) => {
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) return res.status(400).json({message: 'A valid email is required'});
+    try {
+        const user = await prisma.user.findUnique({where: {email}});
+        if (user && !user.isVerified) {
+            // Keep a code valid for its full lifetime, including when retrying a failed email.
+            const reuse = user.otpCode && user.otpExpiry && user.otpExpiry > new Date();
+            const otp = reuse ? user.otpCode! : randomInt(100000, 1000000).toString();
+            if (!reuse) await prisma.user.update({where: {id: user.id}, data: {otpCode: otp, otpExpiry: new Date(Date.now() + 10 * 60 * 1000)}});
+            const { sendOtpEmail } = await import('../utils/email');
+            await sendOtpEmail(email, otp);
+        }
+        return res.json({message: 'If this account needs verification, a code has been sent. Check your email.'});
+    } catch { return res.status(503).json({message: 'Verification email could not be sent. Please retry later.'}); }
+};
 
 // Forgot password - send OTP to email
 export const forgotPassword = async (req: Request, res: Response) => {
@@ -332,7 +334,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
         }
 
         // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = randomInt(100000, 1000000).toString();
         const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
         // Store OTP in user record

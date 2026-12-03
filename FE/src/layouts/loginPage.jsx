@@ -25,7 +25,7 @@ const location = useLocation();
 const rawNext = new URLSearchParams(location.search).get("next") || "/";
 
 // tiny sanitizer so ?next can't send off-site
-const safeNext = rawNext.startsWith("/") ? rawNext : "/";
+const safeNext = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
 
 const onSubmit = async (values, { setSubmitting }) => {
   setSubmitError(null);
@@ -62,6 +62,10 @@ const onSubmit = async (values, { setSubmitting }) => {
     navigate(dest, { replace: true });
 
   } catch (error) {
+    if (error?.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
+      navigate('/verify-otp', {state: {email: values.email.trim().toLowerCase()}});
+      return;
+    }
     const message =
       error?.response?.data?.message ||
       error?.message ||

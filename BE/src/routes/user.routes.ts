@@ -106,7 +106,8 @@ userRoute.get('/transactions', authMiddleware, userTransactionHistory);
  * @swagger
  * /user/deduct-points:
  *   post:
- *     summary: Deduct points from user account after payment completion
+ *     summary: Retired - Points are settled only by checkout/IPN/Refund
+ *     deprecated: true
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
@@ -135,6 +136,7 @@ userRoute.get('/transactions', authMiddleware, userTransactionHistory);
  *       500:
  *         description: Internal server error
  */
+// Compatibility response only: this route can no longer mutate Points.
 userRoute.post('/deduct-points', authMiddleware, deductPoints);
 
 export default userRoute;

@@ -1,5 +1,6 @@
 
 import { sendOtpEmail } from '../utils/email';
+import { toPublicUser } from '../utils/publicUser';
 import { Request, Response } from 'express';
 import { prisma } from "..";// adjust import to where you export prisma
 import { Prisma } from '@prisma/client';
@@ -249,7 +250,10 @@ export const userUpdate = async (req: Request, res: Response) => {
     }
     
     try {
-        const { managedBranchId, points, ...otherData } = req.body;
+        const permitted = ['name', 'phone', 'address', 'email', 'points', 'managedBranchId'];
+        if (Object.keys(req.body).some(key => !permitted.includes(key))) return res.status(400).json({message: 'Unsupported user management field'});
+        const { managedBranchId: branchInput, points, ...otherData } = req.body;
+        const managedBranchId = branchInput === '' ? undefined : branchInput;
 
         // Get current user to check existing data
         const currentUser = await prisma.user.findUnique({
@@ -367,7 +371,7 @@ export const userUpdate = async (req: Request, res: Response) => {
 
         res.status(200).json({
             message: "User updated successfully", 
-            user: user,
+            user: toPublicUser(user),
             changes: logs.length > 0 ? logs : undefined
         });
     } catch (error) {

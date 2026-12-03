@@ -39,6 +39,10 @@ export default function RegisterPage() {
       // After successful registration, redirect to OTP verification page with email in navigation state
       navigate('/verify-otp', { replace: true, state: { email: payload.email } });
     } catch (err) {
+      if (err.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
+        navigate('/verify-otp', {replace: true, state: {email: payload.email}});
+        return;
+      }
       const msg = err?.response?.data?.message || err.message || 'Sign up failed.';
       setSubmitError(msg);
     }

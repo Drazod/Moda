@@ -23,7 +23,7 @@ const authMiddleware = async (req: Request, res: Response, next: NextFunction) =
                 email: payload.email,
             },
         });
-        if (!user) {
+        if (!user || !user.isVerified) {
             return res.status(401).json({ message: "Unauthorized" });
         }
         req.user = user;
