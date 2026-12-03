@@ -1,15 +1,19 @@
 import { Link } from "react-router-dom";
 import React, { useEffect, useState } from "react";
-import OrderDialog from "../components/user/orderDialog";
+import OrderDialog, { ReceiptConfirmation } from "../components/user/orderDialog";
 import Sidebar from "../components/user/sidebar";
 import axiosInstance from '../configs/axiosInstance';
-import { FiExternalLink, FiRefreshCw, FiMessageSquare } from "react-icons/fi";
+import { FiExternalLink, FiRefreshCw, FiMessageSquare, FiCheckCircle } from "react-icons/fi";
 import RefundModal from "../components/user/refundModal";
+import { deliveryStatusClass } from "../utils/deliveryStatus";
+import toast from "react-hot-toast";
 import CommentModal from "../components/user/commentModal";
 
-const ITEM_GRID = "grid grid-cols-[20px_60px_minmax(180px,1fr)_120px_65px_85px_150px_120px] min-w-[960px]";
+const ITEM_GRID = "grid grid-cols-[20px_60px_minmax(180px,1fr)_120px_65px_85px_150px_208px] min-w-[1050px]";
 
 export default function TransactionHistoryPage() {
+  const [receiptItem, setReceiptItem] = useState(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [groupedTransactions, setGroupedTransactions] = useState([]);
   const [activeOrderId, setActiveOrderId] = useState(null);
@@ -60,7 +64,7 @@ export default function TransactionHistoryPage() {
       }
     };
     fetchTransactions();
-  }, []);
+  }, [refreshVersion]);
 
   useEffect(() => {
     const fetchRefundHistory = async () => {
@@ -91,31 +95,11 @@ export default function TransactionHistoryPage() {
   };
 
   const handleCommentSubmit = async (commentData) => {
-    try {
-      // Use the correct transaction detail ID field
-
-      const response = await axiosInstance.post('/comments/submit', commentData);
-      
-      // Backend returns success with message, not success field
-      if (response.status === 201 && response.data.message) {
-        console.log('Comment submitted successfully:', response.data);
-        alert('Review submitted successfully!');
-      } else {
-        console.error('Comment submission failed:', response.data.message);
-        alert('Failed to submit review. Please try again.');
-      }
-    } catch (error) {
-      console.error('Error submitting comment:', error);
-      // Handle specific error responses
-      if (error.response?.data?.message) {
-        alert(`Error: ${error.response.data.message}`);
-      } else {
-        alert('An error occurred while submitting your review. Please try again.');
-      }
-    } finally {
-      setShowCommentModal(false);
-      setSelectedTransaction(null);
-    }
+    await axiosInstance.post('/comments/submit', commentData);
+    setShowCommentModal(false);
+    setSelectedTransaction(null);
+    setRefreshVersion(v => v + 1);
+    toast.success('Review submitted successfully!');
   };
 
   const onRefundSubmit = async (refundData) => {
@@ -232,8 +216,7 @@ export default function TransactionHistoryPage() {
                           [...new Set(order.items.map(item => item.deliveryStatus || item.state))].sort((a, b) => (a === 'Order Placed' ? -1 : b === 'Order Placed' ? 1 : 0))
                         ).map(label => (
                           <span key={label} className={`inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${
-                            label === 'Awaiting Pickup' ? 'bg-[#e9e3f0] text-[#514787]' :
-                            label === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                            deliveryStatusClass(label)
                           }`}>{label === 'Awaiting Pickup' ? `(${label})` : label}</span>
                         ))}
                       </div>
@@ -273,7 +256,8 @@ export default function TransactionHistoryPage() {
                       {order.items.map((item, itemIdx) => {
                         const quantity = item.originalQuantity || item.quantity || 0;
                         const availableForRefund = item.availableForRefund ?? (quantity - (item.refundedQuantity || 0));
-                        const canRefund = item.canRefund ?? (availableForRefund > 0 && item.state === 'COMPLETE');
+      // The server is the source of truth; do not recreate refund rules in the browser.
+      const canRefund = item.canRefund === true;
                         
                         return (
                           <div key={item.id || itemIdx} className={`${ITEM_GRID} items-center py-2 text-sm`}>
@@ -286,7 +270,7 @@ export default function TransactionHistoryPage() {
                               {item.deliveryAddress && <div className="text-xs text-gray-600">{item.deliveryAddress}</div>}
                               {item.color && <div className="text-xs text-gray-600">Color: {item.color}</div>}
                             </div>
-                            <div className="text-center text-[#434237]">{item.deliveryStatus || item.state || "Unknown"}{item.completionDescription && <p className="text-xs">{item.completionDescription}</p>}</div>
+                            <div className="text-center text-[#434237]"><span className={`inline-block rounded-full px-2 py-1 text-xs ${deliveryStatusClass(item.state)}`}>{item.deliveryStatus || item.state || "Unknown"}</span>{item.completionDescription && <p className="text-xs">{item.completionDescription}</p>}</div>
                             <div className="text-center text-[#434237]">
                               {quantity}
                             </div>
@@ -296,29 +280,29 @@ export default function TransactionHistoryPage() {
                             <div className="text-right pr-4 whitespace-nowrap font-bold text-[#434237]">
                               {item.unitPrice || (item.price ? `${item.price.toLocaleString('vi-VN')} VND` : 'N/A')}
                             </div>
-                            <div className="flex justify-center gap-3">
-                              <button 
-                                onClick={() => handleRefundRequest(item)}
-                                disabled={!canRefund}
-                                className={`${canRefund ? 'text-green-700 hover:text-green-900' : 'text-green-700/40 cursor-not-allowed'}`}
-                                aria-label="Request refund"
-                                title={canRefund ? (item.deliveryType==='PICKUP'?'Request refund for entire Pickup order':`Refund up to ${availableForRefund} items`) : 'Refund unavailable: check payment, delivery, deadline or pending requests'}
-                              >
-                                <FiRefreshCw size={16} />
+                            <div className="grid grid-cols-4 gap-2 justify-items-center" aria-label="Order item actions">
+                              <button type="button" onClick={() => setReceiptItem({...item, method:order.method})}
+                                disabled={item.canConfirmReceipt !== true}
+                                className="w-10 h-10 flex items-center justify-center rounded-lg text-[#355b48] hover:bg-[#e1e9df] disabled:text-stone-400 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2"
+                                aria-label="Confirm receipt"
+                                title={item.canConfirmReceipt === true ? (order.method?.toUpperCase() === 'COD' ? 'Received & Paid' : 'Received') : item.receiptConfirmedAt ? 'Receipt already confirmed' : item.deliveryType === 'PICKUP' ? 'Pickup collection is confirmed by the store' : 'Available while Shipping with a confirmed payment method'}>
+                                <FiCheckCircle size={20} strokeWidth={2.8} />
                               </button>
-                              {item.state === 'COMPLETE' && (
-                                <button 
-                                  onClick={() => handleCommentRequest(item)}
-                                  disabled={item.hasCommented || item.canComment === false}
-                                  className="hover:text-[#434237] text-green-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                                  aria-label="Leave a review" title={item.hasCommented ? "Review already submitted" : "Leave a review"}
-                                >
-                                  <FiMessageSquare size={16} />
-                                </button>
-                              )}
-                              {item.clothesId && <Link to={`/product?id=${item.clothesId}`} className="hover:text-[#434237] text-gray-600" title="View product" aria-label="View product">
-                                <FiExternalLink size={16} />
-                              </Link>}
+                              <button type="button" onClick={() => handleCommentRequest(item)}
+                                disabled={item.state !== 'COMPLETE' || item.hasCommented || item.canComment !== true}
+                                className="w-10 h-10 flex items-center justify-center rounded-lg text-[#ad5278] hover:bg-[#f1dce5] disabled:text-stone-400 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2"
+                                aria-label="Leave a review" title={item.hasCommented ? 'Review already submitted' : item.state === 'COMPLETE' && item.canComment === true ? 'Leave a review' : 'Review available after Completed'}>
+                                <FiMessageSquare size={20} strokeWidth={2.8} />
+                              </button>
+                              <button type="button" onClick={() => handleRefundRequest(item)} disabled={!canRefund}
+                                className="w-10 h-10 flex items-center justify-center rounded-lg text-[#355b48] hover:bg-[#e1e9df] disabled:text-stone-400 disabled:cursor-not-allowed disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2"
+                                aria-label="Request refund"
+                                title={canRefund ? (item.deliveryType === 'PICKUP' ? 'Request refund for entire Pickup order' : `Refund up to ${availableForRefund} items`) : item.refundUnavailableReason || 'Refund unavailable: check payment, receipt confirmation, delivery, deadline or pending requests'}>
+                                <FiRefreshCw size={20} strokeWidth={2.8} />
+                              </button>
+                              {item.clothesId ? <Link to={`/product?id=${item.clothesId}`} className="w-10 h-10 flex items-center justify-center rounded-lg text-[#434237] hover:bg-[#e6dac4] focus-visible:outline focus-visible:outline-2" title="View product" aria-label="View product">
+                                <FiExternalLink size={20} strokeWidth={2.8} />
+                              </Link> : <button type="button" disabled aria-label="View product" title="Product unavailable" className="w-10 h-10 flex items-center justify-center rounded-lg text-stone-400 cursor-not-allowed"><FiExternalLink size={20} strokeWidth={2.8} /></button>}
                             </div>
                           </div>
                         );
@@ -388,6 +372,8 @@ export default function TransactionHistoryPage() {
             </>
           )}
         </div>
+
+        {receiptItem && <ReceiptConfirmation item={receiptItem} onClose={() => setReceiptItem(null)} onConfirmed={() => { setReceiptItem(null); setRefreshVersion(v => v + 1); }} />}
 
         {/* Refund Modal */}
         {showRefundModal && (

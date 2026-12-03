@@ -1,3 +1,4 @@
+import { deliveryStatusClass } from "../../../utils/deliveryStatus";
 import React, { useEffect, useState } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
 import axiosInstance from '../../../configs/axiosInstance'; // Adjust path if needed
@@ -62,25 +63,15 @@ const DashOMTable = () => {
         }
     };
 
-    const getStatusClass = (status) => {
-        switch (status) {
-            case 'COMPLETE':
-                return 'bg-green-100 text-green-700';
-            case 'ORDERED':
-                return 'bg-yellow-100 text-yellow-700';
-            case 'SHIPPING':
-                return 'bg-orange-100 text-orange-700';
-            default:
-                return 'bg-gray-100 text-gray-700';
-        }
-    };
+    const getStatusClass = deliveryStatusClass;
 
     const formatDate = (dateStr) => {
         const d = new Date(dateStr);
+        if (Number.isNaN(d.getTime())) return '—';
         return d.toLocaleDateString('en-US', {
             month: 'short',
             day: 'numeric',
-            year: 'numeric'
+            year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh'
         });
     };
 
@@ -195,7 +186,7 @@ const DashOMTable = () => {
                                         <span
                                             className={`px-3 py-1 text-sm rounded-full cursor-pointer ${getStatusClass(order.status)}`}
                                             onClick={() => {if(order.allowedNextStates.length)setEditingStatusId(order.transactionDetailId);}}
-                                            title={order.allowedNextStates.length ? "Choose a permitted next step" : "No permitted transition"}
+                                            title={order.allowedNextStates.length ? "Choose a permitted next step" : (order.status === "SHIPPING" ? "Waiting for the customer to confirm receipt" : "No permitted transition")}
                                         >
                                             {LABELS[order.status] || order.status}
                                         </span>

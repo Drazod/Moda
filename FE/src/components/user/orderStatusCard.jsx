@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { deliveryStatusClass } from "../../utils/deliveryStatus";
 import OrderDialog from "./orderDialog";
 
 export default function OrderStatusCard({ items = [] }) {
@@ -17,7 +18,7 @@ export default function OrderStatusCard({ items = [] }) {
       {selected && <OrderDialog title={`Order ${selected.id}`} small onClose={() => setSelected(null)}>
         <p className="font-semibold mb-3 text-[#514787]">{selected.item} x{selected.quantity}</p>
         <p className="mb-4">{selected.date} · {selected.price}</p>
-        <p>Delivery Status: <strong>{selected.status}</strong></p>
+        <p>Delivery Status: <strong className={`inline-block rounded-full px-2 py-1 ${deliveryStatusClass(selected.status)}`}>{selected.status}</strong></p>
         <p className="mt-3">Payment Status: <strong>{selected.paymentStatus || 'Unverified'}</strong></p>
         {selected.pickupDeadline && <p className="mt-3">Pickup by: {new Date(selected.pickupDeadline).toLocaleString()}</p>}
         {selected.completionDescription && <p className="mt-3">{selected.completionDescription}</p>}
