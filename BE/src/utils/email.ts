@@ -19,33 +19,33 @@ function runEmailWorker(args: {to:string; subject:string; html:string; fromName?
       }
     }
     const execArgv = workerPath.endsWith('.ts') ? ['-r', 'ts-node/register'] : [];
-    const child = fork(workerPath, [JSON.stringify(args)], {
+    const child = fork(workerPath, [], {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc']
       , execArgv
     });
 
+    // Keep verification data out of process arguments and bound the whole send.
+    const timer=setTimeout(()=>{child.kill();reject(new Error('EMAIL_DELIVERY_TIMEOUT'));},25000);
+    child.once('error',()=>{clearTimeout(timer);reject(new Error('EMAIL_WORKER_START_FAILED'));});
+    child.send(args);
     let out = '';
-    let err = '';
 
     child.stdout?.on('data', (d) => { out += d.toString(); });
-    child.stderr?.on('data', (d) => { err += d.toString(); });
+    child.stderr?.on('data', () => {}); // Never expose payload/provider secrets in HTTP errors.
 
     child.on('exit', (code) => {
+      clearTimeout(timer);
       if (code === 0) {
         try {          
           const parsed = JSON.parse(out || '{}');
+          if(parsed.ok!==true || typeof parsed.id!=='string') return reject(new Error('EMAIL_DELIVERY_UNCONFIRMED'));
           resolve({ id: parsed.id });
         } catch {
-          resolve({ id: undefined });
+          reject(new Error('EMAIL_DELIVERY_UNCONFIRMED'));
+
         }
       } else {
-        const meta = {
-          code,
-          workerPath,
-          stderr: err.trim(),
-          stdout: out.trim(),
-        };
-        reject(new Error(err || `worker exited ${code}` + ' :: ' + JSON.stringify(meta)));
+        reject(new Error('EMAIL_DELIVERY_FAILED'));
       }
     });
   });

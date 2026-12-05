@@ -55,7 +55,8 @@ export const Register = async (req: Request, res: Response, next: NextFunction) 
 
         // Send OTP email
         const { sendOtpEmail } = await import('../utils/email');
-        await sendOtpEmail(email, otp);
+        try { await sendOtpEmail(email, otp); }
+        catch { return res.status(503).json({code:'EMAIL_VERIFICATION_REQUIRED',email,deliveryFailed:true,message:'Account created, but verification email could not be delivered. Request a new code.'}); }
 
         res.status(201).json({ message: "User registered. Please check your email for the OTP code." });
     } catch (error) {

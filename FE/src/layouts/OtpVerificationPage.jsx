@@ -39,7 +39,7 @@ export default function OtpVerificationPage() {
   const resend = async () => {
     setSending(true); setError(''); setNotice('');
     try {
-      const {data} = await axiosInstance.post('/auth/resend-otp', {email});
+      const {data} = await axiosInstance.post('/auth/resend-otp', {email}, {timeout:35000});
       setNotice(data.message);
     } catch (err) { setError(err.response?.data?.message || 'Could not send a new code. Try again later.'); }
     finally { setSending(false); }
@@ -51,9 +51,10 @@ export default function OtpVerificationPage() {
         <h1 className="text-5xl font-dancing mb-6">Moda</h1>
         <h2 className="text-2xl font-semibold mb-2">Verify your email</h2>
         <p className="mb-4 text-gray-700">
-          Please enter the OTP code sent to your email address to verify your account.<br />
+          Enter the verification code from your email to verify your account.<br />
           If you didn’t receive the code after 10 minutes, please check your spam folder or contact <a href="mailto:customer.help@goldleith.com" className="text-red-500 underline">customer.help@goldleith.com</a>
         </p>
+        {location.state?.deliveryFailed && <p role="alert" className="mb-3 text-[#8a2929]">Your account is awaiting verification. Email delivery failed; use Resend verification code to retry.</p>}
         {!email && <p className="mb-3 text-red-800">Open this page from Sign In or Sign Up to verify your email.</p>}
         {notice && <p role="status" className="mb-3 text-green-800">{notice}</p>}
         {submitted ? (

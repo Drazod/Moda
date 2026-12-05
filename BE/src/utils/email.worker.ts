@@ -1,4 +1,4 @@
-import { google } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
 
 // Hardened worker: validates env, emits structured errors and never throws unformatted text
 
@@ -13,6 +13,9 @@ function fail(message: string, details?: any) {
 }
 
 const {
+  EMAIL_PROVIDER,
+  EMAIL_FROM,
+  RESEND_API_KEY,
   EMAIL_USER,
   GMAIL_CLIENT_ID,
   GMAIL_CLIENT_SECRET,
@@ -27,36 +30,40 @@ function buildHtmlMessage({ to, subject, html, from }: {to:string;subject:string
     `to: ${to}\r\n` +
     `from: ${from}\r\n` +
     `subject: ${subject}\r\n\r\n` +
-    `${html}`;
+    `${Buffer.from(html,'utf8').toString('base64')}`;
   return Buffer.from(mime).toString('base64url');
 }
 
-(async () => {
+async function sendEmail(payloadInput?: Payload) {
   try {
-    // Basic env validation
-    const missing: string[] = [];
-    if (!EMAIL_USER) missing.push('EMAIL_USER');
-    if (!GMAIL_CLIENT_ID) missing.push('GMAIL_CLIENT_ID');
-    if (!GMAIL_CLIENT_SECRET) missing.push('GMAIL_CLIENT_SECRET');
-    if (!GMAIL_REFRESH_TOKEN) missing.push('GMAIL_REFRESH_TOKEN');
-    if (missing.length) return fail('Missing required env vars', { missing });
-
+    const provider=(EMAIL_PROVIDER || 'gmail').trim().toLowerCase();
+    if(!['gmail','resend'].includes(provider)) return fail('Unsupported email provider');
     let payload: Payload;
     try {
-      payload = JSON.parse(process.argv[2] || '{}');
+      payload = payloadInput || JSON.parse(process.argv[2] || '{}');
     } catch (e) {
-      return fail('Invalid JSON payload argument', { arg: process.argv[2] });
+      return fail('Invalid JSON payload');
     }
     if (!payload.to || !payload.subject || !payload.html) {
-      return fail('Invalid payload fields', { required: ['to', 'subject', 'html'], got: payload });
+      return fail('Invalid payload fields', { required: ['to', 'subject', 'html'] });
     }
 
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.to)||/[\r\n]/.test(payload.subject)) return fail('Invalid message headers');
+    if(provider==='resend') {
+      if(!RESEND_API_KEY || !EMAIL_FROM || /[\r\n]/.test(EMAIL_FROM)) return fail('Resend requires an API key and verified sender');
+      const senderDomain=EMAIL_FROM.match(/@([^>\s]+)/)?.[1]?.toLowerCase();
+      if(!senderDomain || senderDomain==='yourdomain.com') return fail('Configure a real Resend verified sender');
+      const result=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:EMAIL_FROM,to:[payload.to],subject:payload.subject,html:payload.html}),signal:AbortSignal.timeout(8000)});
+      const receipt=await result.json() as {id?:string;name?:string};
+      if(!result.ok || !receipt.id) return fail('Resend send rejected',{status:result.status,reason:receipt.name});
+      process.stdout.write(JSON.stringify({ok:true,id:receipt.id})+'\n');return process.exit(0);
+    }
+    const missing=['EMAIL_USER','GMAIL_CLIENT_ID','GMAIL_CLIENT_SECRET','GMAIL_REFRESH_TOKEN'].filter(key=>!process.env[key]);
+    if(missing.length) return fail('Missing required Gmail configuration',{missing});
     const from = `"${payload.fromName || 'Your App'}" <${EMAIL_USER}>`;
 
-    const oauth2Client = new google.auth.OAuth2(
-      GMAIL_CLIENT_ID,
-      GMAIL_CLIENT_SECRET,
-      'https://developers.google.com/oauthplayground'
+    const oauth2Client = new OAuth2Client(
+      {clientId:GMAIL_CLIENT_ID, clientSecret:GMAIL_CLIENT_SECRET, redirectUri:'https://developers.google.com/oauthplayground',transporterOptions:{timeout:8000,retry:false}}
     );
     oauth2Client.setCredentials({ refresh_token: GMAIL_REFRESH_TOKEN });
 
@@ -69,15 +76,18 @@ function buildHtmlMessage({ to, subject, html, from }: {to:string;subject:string
       return fail('OAuth2 access token error', { message: e?.message });
     }
 
-    const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
     const raw = buildHtmlMessage({ to: payload.to, subject: payload.subject, html: payload.html, from });
-    const res = await gmail.users.messages.send({ userId: 'me', requestBody: { raw } });
-    process.stdout.write(JSON.stringify({ ok: true, id: res.data.id }) + '\n');
-    process.exit(0);
+    const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({raw}),signal:AbortSignal.timeout(8000)});
+    const receipt=await res.json() as {id?:string;error?:{status?:string}};
+    if(!res.ok || !receipt.id) return fail('Gmail send rejected',{status:res.status,reason:receipt.error?.status});
+    process.stdout.write(JSON.stringify({ ok:true,id:receipt.id })+'\n');
+    return process.exit(0);
   } catch (e: any) {
     fail('Unhandled worker exception', { message: e?.message, stack: e?.stack });
   }
-})();
+}
+if(process.send) process.once('message', payload=>{void sendEmail(payload as Payload);});
+else void sendEmail();
 
 process.on('unhandledRejection', (r: any) => {
   fail('Unhandled promise rejection', { reason: r });

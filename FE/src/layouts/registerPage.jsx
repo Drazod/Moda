@@ -35,12 +35,12 @@ export default function RegisterPage() {
 
     try {
       // 1) Create account
-      await axiosInstance.post('/auth/register', payload);
+      await axiosInstance.post('/auth/register', payload, {timeout:35000});
       // After successful registration, redirect to OTP verification page with email in navigation state
       navigate('/verify-otp', { replace: true, state: { email: payload.email } });
     } catch (err) {
       if (err.response?.data?.code === 'EMAIL_VERIFICATION_REQUIRED') {
-        navigate('/verify-otp', {replace: true, state: {email: payload.email}});
+        navigate('/verify-otp', {replace: true, state: {email: payload.email,deliveryFailed:!!err.response?.data?.deliveryFailed}});
         return;
       }
       const msg = err?.response?.data?.message || err.message || 'Sign up failed.';
