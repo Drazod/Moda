@@ -14,7 +14,7 @@ import {
   IoArrowUpOutline
 } from 'react-icons/io5';
 
-const MarketplacePage = () => {
+const MarketplacePage = ({createIntent = false}) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('all'); // 'all' or 'my'
@@ -23,7 +23,7 @@ const MarketplacePage = () => {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [cartOpen, setCartOpen] = useState(false);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(createIntent);
   const [taskbarExpanded, setTaskbarExpanded] = useState(false);
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
@@ -366,10 +366,10 @@ const MarketplacePage = () => {
       {/* Create Listing Modal */}
       {showCreateModal && (
         <CreateListingModal
-          onClose={() => setShowCreateModal(false)}
+          onClose={() => {setShowCreateModal(false);if(createIntent)navigate('/marketplace',{replace:true});}}
           onSuccess={() => {
             setShowCreateModal(false);
-            fetchListings();
+            if(createIntent)navigate('/marketplace',{replace:true});else fetchListings();
           }}
         />
       )}

@@ -104,6 +104,7 @@ const App = () => {
         } />
         {/* C2C Marketplace Routes */}
         <Route path="/marketplace" element={<MarketplacePage />} />
+        <Route path="/marketplace/create" element={<RequireAuth><MarketplacePage createIntent /></RequireAuth>} />
         <Route path="/marketplace/listing/:listingId" element={<ListingDetailPage />} />
         <Route path="/marketplace/my-trades" element={
           <RequireAuth>
