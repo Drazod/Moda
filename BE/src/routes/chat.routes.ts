@@ -1,8 +1,10 @@
+import multer from 'multer';
 import { Router } from 'express';
 import {
   getOrCreateConversation,
   getConversations,
   sendMessage,
+  uploadChatImage,
   getMessages,
   markMessagesAsRead,
   shareProduct,
@@ -18,6 +20,7 @@ const chatRoute: Router = Router();
 
 // All routes require authentication
 chatRoute.use(authMiddleware);
+chatRoute.post('/image',rateLimitMiddleware('chat-image',10,60),(req,res,next)=>{multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}).single('image')(req,res,error=>{if(error)return res.status(400).json({message:'Choose one image up to 5 MB'});return uploadChatImage(req,res);});});
 
 /**
  * @swagger
@@ -100,7 +103,7 @@ chatRoute.post('/conversation', getOrCreateConversation);
  *                 example: abc123...
  *               aesKey:
  *                 type: string
- *                 description: Plain AES key (stored for sender to decrypt own messages)
+ *                 description: RSA-wrapped AES key for sender, with rsa: prefix
  *                 example: xyz789...
  *               messageType:
  *                 type: string

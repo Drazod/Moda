@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SideNav from '../components/SideNav';
@@ -16,6 +17,7 @@ import {
 
 const FriendsPage = () => {
   const navigate = useNavigate();
+  const {user}=useAuth();
   const [activeTab, setActiveTab] = useState('friends'); // 'friends', 'requests', 'search'
   const [friends, setFriends] = useState([]);
   const [pendingRequests, setPendingRequests] = useState([]);
@@ -32,7 +34,7 @@ const FriendsPage = () => {
     } else if (activeTab === 'requests') {
       fetchPendingRequests();
     }
-  }, [activeTab]);
+  }, [activeTab,user?.id]);
 
   const fetchFriends = async () => {
     setLoading(true);

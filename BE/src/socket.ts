@@ -1,3 +1,4 @@
+import { prisma } from './index';
 
 import { Server } from "socket.io";
 import { Server as HttpServer } from "http";
@@ -18,7 +19,7 @@ export function initSocket(server: HttpServer) {
     // Previous unrestricted setting: cors: { origin: "*" }.
     cors: { origin: CORS_ORIGINS },
   });
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
       if (typeof token !== 'string' || !JWT_SECRET) throw new Error('Unauthorized');
@@ -26,6 +27,8 @@ export function initSocket(server: HttpServer) {
       if (typeof payload === 'string' || !Number.isSafeInteger(payload.id) || payload.id <= 0) {
         throw new Error('Unauthorized');
       }
+      const user=await prisma.user.findUnique({where:{id:payload.id},select:{isVerified:true}});
+      if(!user?.isVerified) throw new Error('Unauthorized');
       socket.data.userId = String(payload.id);
       next();
     } catch { next(new Error('Unauthorized')); }
@@ -40,7 +43,10 @@ export function initSocket(server: HttpServer) {
     }
     
     // Handle typing indicator
-    socket.on('typing', (data: { conversationId: number; receiverId: number; isTyping: boolean }) => {
+    socket.on('typing', async (data: { conversationId: number; receiverId: number; isTyping: boolean }) => {
+      if(!Number.isSafeInteger(data.conversationId)||!Number.isSafeInteger(data.receiverId)) return;
+      const conversation=await prisma.conversation.findUnique({where:{id:data.conversationId}}).catch(()=>null);
+      if(!conversation || !((conversation.user1Id===Number(userId)&&conversation.user2Id===data.receiverId)||(conversation.user2Id===Number(userId)&&conversation.user1Id===data.receiverId))) return;
       io.to(String(data.receiverId)).emit('user-typing', {
         conversationId: data.conversationId,
         userId: userId,

@@ -64,7 +64,13 @@ const AES_CONFIG = {
   keyUsages: ['encrypt', 'decrypt']
 };
 
-const DB_NAME = 'ModaChatEncryption';
+function activeChatUser() {
+  const id=JSON.parse(localStorage.getItem('auth_user') || '{}').id;
+  if(!Number.isSafeInteger(id)||id<1) throw new Error('Sign in before opening Chat keys');
+  return id;
+}
+export const chatStorageKey = key => `${key}:${activeChatUser()}`;
+export const getChatDbName = () => `ModaChatEncryption:${activeChatUser()}`;
 const DB_VERSION = 2;
 const STORE_NAME = 'keys';
 
@@ -104,6 +110,7 @@ const base64ToArrayBuffer = (base64) => {
  * Initialize IndexedDB for secure key storage
  */
 const initDB = () => {
+  const DB_NAME=getChatDbName();
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     
@@ -424,14 +431,11 @@ const hashRecoveryCode = async (code) => {
  * Generate 10 random recovery codes in XXXX-XXXX-XXXX format
  */
 export const generateRecoveryCodes = () => {
-  const codes = [];
-  for (let i = 0; i < 10; i++) {
-    const code = Array.from({ length: 12 }, () => 
-      '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 36)]
-    ).join('');
-    codes.push(code.match(/.{1,4}/g).join('-')); // Format: XXXX-XXXX-XXXX
-  }
-  return codes;
+  const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  return Array.from({length:10},()=>{
+    let code='';while(code.length<12){const byte=window.crypto.getRandomValues(new Uint8Array(1))[0];if(byte<252)code+=alphabet[byte%36];}
+    return code.match(/.{1,4}/g).join('-');
+  });
 };
 
 /**
@@ -506,7 +510,6 @@ export const recoverWithCode = async (recoveryCode, axiosInstance) => {
     // Hash the recovery code to match against stored hashes
     console.log('🔍 Hashing recovery code...');
     const inputCodeHash = await hashRecoveryCode(recoveryCode);
-    console.log('🔑 Input code hash:', inputCodeHash);
     
     // Find the wrap matching this recovery code hash
     console.log('🔍 Looking for recovery code in wraps...');
@@ -514,7 +517,6 @@ export const recoverWithCode = async (recoveryCode, axiosInstance) => {
     
     if (!matchingWrap) {
       console.error('❌ Recovery code not found. Server has', data.recoveryCodeWraps.length, 'wraps');
-      console.error('Available code hashes:', data.recoveryCodeWraps.map(w => w.codeHash.substring(0, 16) + '...'));
       throw new Error('Invalid recovery code - not found in server database');
     }
     
@@ -761,11 +763,11 @@ export const storeKeysSecurely = async (publicKeyPem, privateKey, pin) => {
     });
     
     // Store public key and encrypted verification token
-    localStorage.setItem('chat_public_key', publicKeyPem);
-    localStorage.setItem('chat_pin_token', tokenBase64);
-    localStorage.setItem('chat_pin_token_iv', ivBase64);
-    localStorage.setItem('chat_pin_protected', 'true');
-    
+    localStorage.setItem(chatStorageKey('chat_public_key'), publicKeyPem);
+    localStorage.setItem(chatStorageKey('chat_pin_token'), tokenBase64);
+    localStorage.setItem(chatStorageKey('chat_pin_token_iv'), ivBase64);
+    localStorage.setItem(chatStorageKey('chat_pin_protected'), 'true');
+    db.close();
     return true;
   } catch (error) {
     console.error('Failed to store keys:', error);
@@ -778,9 +780,9 @@ export const storeKeysSecurely = async (publicKeyPem, privateKey, pin) => {
  */
 export const retrieveStoredKeys = async (pin) => {
   try {
-    const publicKeyPem = localStorage.getItem('chat_public_key');
-    const encryptedToken = localStorage.getItem('chat_pin_token');
-    const tokenIV = localStorage.getItem('chat_pin_token_iv');
+    const publicKeyPem = localStorage.getItem(chatStorageKey('chat_public_key'));
+    const encryptedToken = localStorage.getItem(chatStorageKey('chat_pin_token'));
+    const tokenIV = localStorage.getItem(chatStorageKey('chat_pin_token_iv'));
     
     if (!publicKeyPem || !encryptedToken || !tokenIV) {
       return { publicKeyPem: null, privateKey: null };
@@ -829,6 +831,7 @@ export const retrieveStoredKeys = async (pin) => {
       request.onerror = () => reject(request.error);
     });
     
+    db.close();
     if (!privateKey) {
       throw new Error('Private key not found in IndexedDB');
     }
@@ -897,10 +900,10 @@ export const retrieveKeysFromServer = async (encryptedPrivateKeyData, pin) => {
     const tokenIvBase64 = window.btoa(tokenIvString);
     
     // Store in localStorage
-    localStorage.setItem('chat_public_key', publicKeyPem);
-    localStorage.setItem('chat_pin_token', tokenBase64);
-    localStorage.setItem('chat_pin_token_iv', tokenIvBase64);
-    localStorage.setItem('chat_pin_protected', 'true');
+    localStorage.setItem(chatStorageKey('chat_public_key'), publicKeyPem);
+    localStorage.setItem(chatStorageKey('chat_pin_token'), tokenBase64);
+    localStorage.setItem(chatStorageKey('chat_pin_token_iv'), tokenIvBase64);
+    localStorage.setItem(chatStorageKey('chat_pin_protected'), 'true');
     console.log('✅ Verification token stored in localStorage');
     
     return {
@@ -918,10 +921,10 @@ export const retrieveKeysFromServer = async (encryptedPrivateKeyData, pin) => {
  * Returns true only if ALL required items are present
  */
 export const hasStoredKeys = () => {
-  const publicKey = localStorage.getItem('chat_public_key');
-  const pinToken = localStorage.getItem('chat_pin_token');
-  const pinTokenIV = localStorage.getItem('chat_pin_token_iv');
-  const pinProtected = localStorage.getItem('chat_pin_protected');
+  const publicKey = localStorage.getItem(chatStorageKey('chat_public_key'));
+  const pinToken = localStorage.getItem(chatStorageKey('chat_pin_token'));
+  const pinTokenIV = localStorage.getItem(chatStorageKey('chat_pin_token_iv'));
+  const pinProtected = localStorage.getItem(chatStorageKey('chat_pin_protected'));
   
   // All items must exist for local verification to work
   return !!(publicKey && pinToken && pinTokenIV && pinProtected === 'true');
@@ -932,8 +935,8 @@ export const hasStoredKeys = () => {
  */
 export const verifyPin = async (pin) => {
   try {
-    const encryptedToken = localStorage.getItem('chat_pin_token');
-    const tokenIV = localStorage.getItem('chat_pin_token_iv');
+    const encryptedToken = localStorage.getItem(chatStorageKey('chat_pin_token'));
+    const tokenIV = localStorage.getItem(chatStorageKey('chat_pin_token_iv'));
     
     if (!encryptedToken || !tokenIV) return false;
     
@@ -984,10 +987,10 @@ export const clearStoredKeys = async () => {
     });
     
     // Clear localStorage
-    localStorage.removeItem('chat_public_key');
-    localStorage.removeItem('chat_pin_token');
-    localStorage.removeItem('chat_pin_token_iv');
-    localStorage.removeItem('chat_pin_protected');
+    localStorage.removeItem(chatStorageKey('chat_public_key'));
+    localStorage.removeItem(chatStorageKey('chat_pin_token'));
+    localStorage.removeItem(chatStorageKey('chat_pin_token_iv'));
+    localStorage.removeItem(chatStorageKey('chat_pin_protected'));
     
     return true;
   } catch (error) {
@@ -1015,7 +1018,7 @@ const encryptMessage = async (message, publicKey) => {
 /**
  * Helper: Decrypt data with RSA (for AES key decryption)
  */
-const decryptMessage = async (encryptedMessage, privateKey) => {
+export const decryptMessage = async (encryptedMessage, privateKey) => {
   const encryptedString = window.atob(encryptedMessage);
   const encryptedArray = new Uint8Array(encryptedString.length);
   for (let i = 0; i < encryptedString.length; i++) {
@@ -1322,7 +1325,7 @@ export const importAESKey = async (base64Key) => {
  * Encrypt message with AES (symmetric) - both parties can decrypt
  * Returns: { encryptedContent: base64, iv: base64, encryptedKey: base64 }
  */
-export const encryptMessageAES = async (message, myPrivateKey, friendPublicKey) => {
+export const encryptMessageAES = async (message, myPublicKey, friendPublicKey) => {
   try {
     // Step 1: Generate random AES key for this message
     const aesKey = await generateAESKey();
@@ -1356,7 +1359,7 @@ export const encryptMessageAES = async (message, myPrivateKey, friendPublicKey) 
       encryptedContent: encryptedBase64,
       iv: ivBase64,
       encryptedAESKey: encryptedKeyForFriend, // For receiver
-      aesKey: aesKeyBase64 // For sender (to decrypt own message)
+      aesKey: `rsa:${await encryptMessage(aesKeyBase64, myPublicKey)}` // Wrapped for sender; never store the raw AES key on server
     };
   } catch (error) {
     console.error('Failed to encrypt message with AES:', error);
@@ -1486,3 +1489,25 @@ export default {
   decryptMessageAES,
   decryptMessageWithAESKey
 };
+
+// Copy legacy keys only when their public key matches this authenticated user's backup.
+// Preserve legacy storage and PIN; never export/rotate the private key during migration.
+export async function migrateLegacyChatKeys(serverPublicKey) {
+  if(hasStoredKeys() || !serverPublicKey || localStorage.getItem('chat_public_key')!==serverPublicKey || !localStorage.getItem('chat_pin_token')) return;
+  const old=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('ModaChatEncryption');
+    request.onupgradeneeded=()=>{request.transaction.abort();};
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  }).catch(()=>null);
+  if(!old) return;
+  try {
+    if(!old.objectStoreNames.contains('keys')) return;
+    const privateKey=await new Promise((resolve,reject)=>{const r=old.transaction('keys','readonly').objectStore('keys').get('privateKey');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    if(!privateKey) return;
+    const db=await initDB();
+    await new Promise((resolve,reject)=>{const tx=db.transaction('keys','readwrite');tx.objectStore('keys').put(privateKey,'privateKey');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
+    for(const key of ['chat_public_key','chat_pin_token','chat_pin_token_iv','chat_pin_protected']){
+      const value=localStorage.getItem(key);if(value!==null)localStorage.setItem(chatStorageKey(key),value);
+    }
+  }finally{old.close();}
+}

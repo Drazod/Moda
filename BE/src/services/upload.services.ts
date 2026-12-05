@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Request, Response } from 'express';
 import { prisma, bucket } from "..";
 
@@ -92,13 +93,14 @@ export const uploadImages = async (req: Request, res: Response) => {
     }
 }
 
-export const uploadToFirebase = async (file: Express.Multer.File): Promise<string> => {
+export const uploadToFirebase = async (file: Express.Multer.File, withDownloadToken=false): Promise<string> => {
     return new Promise((resolve, reject) => {
         const imageName = Date.now() + '_' + file.originalname;
         const storageRef = bucket.file(`images/${imageName}`);
         const fileStream = storageRef.createWriteStream({
             metadata: {
                 contentType: file.mimetype,
+                ...(withDownloadToken?{metadata:{firebaseStorageDownloadTokens:randomUUID()}}:{}),
             },
         });
 

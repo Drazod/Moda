@@ -32,12 +32,16 @@ import axiosInstance from '../configs/axiosInstance';
 import { useAuth } from '../context/AuthContext';
 import {
   generateKeyPair,
+  chatStorageKey,
+  getChatDbName,
+  migrateLegacyChatKeys,
   exportPublicKey,
   exportPrivateKey,
   importPublicKey,
   importPrivateKey,
   encryptMessageAES,
   decryptMessageAES,
+  decryptMessage,
   decryptMessageWithAESKey,
   storeKeysSecurely,
   retrieveStoredKeys,
@@ -68,6 +72,11 @@ const ChatPage = () => {
   
   const messagesEndRef = useRef(null);
   const socketRef = useRef(null);
+  const decryptRef = useRef(null);
+  const keyOwnerRef = useRef(null);
+  const refetchRef = useRef(null);
+  const chatImageInput = useRef(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const typingTimeoutRef = useRef(null);
   const selectedConversationRef = useRef(null);
 
@@ -120,6 +129,10 @@ const ChatPage = () => {
   // ============================================================================
   // EFFECTS - INITIALIZATION
   // ============================================================================
+  useEffect(()=>{
+    if(keyOwnerRef.current!==user?.id){keyOwnerRef.current=user?.id;setHasKeys(false);setPrivateKey(null);setPublicKey(null);setMessages([]);setConversations([]);setSelectedConversation(null);}
+  },[user?.id]);
+
   useEffect(() => {
     selectedConversationRef.current = selectedConversation;
   }, [selectedConversation]);
@@ -159,7 +172,7 @@ const ChatPage = () => {
       fetchMessages(selectedConversation.id);
       markAsRead(selectedConversation.id);
     }
-  }, [selectedConversation?.id]);
+  }, [selectedConversation?.id, hasKeys]);
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -169,144 +182,38 @@ const ChatPage = () => {
   // ============================================================================
   // ENCRYPTION - STATUS CHECK
   // ============================================================================
-  const checkEncryptionStatus = async () => {
-    console.log('🔍 checkEncryptionStatus called');
+  const sendChatImage = async(event) => {
+    const file=event.target.files?.[0];event.target.value='';
+    if(!file || !selectedConversation) return;
+    if(file.size>5*1024*1024 || !['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)){toast.error('Choose PNG, JPEG, GIF or WebP up to 5 MB');return;}
+    setUploadingImage(true);
     try {
-      // Step 1: Check localStorage
-      const hasLocal = hasStoredKeys();
-      
-      // Step 2: Check IndexedDB
-      let hasIndexedDB = false;
-      try {
-        const db = await new Promise((resolve, reject) => {
-          // Don't specify version
-          const request = indexedDB.open('ModaChatEncryption');
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-          request.onupgradeneeded = (event) => {
-            // Database doesn't exist yet, so no keys stored
-            reject(new Error('Database not initialized'));
-          };
-        });
-        
-        // Check if the object store exists
-        if (!db.objectStoreNames.contains('keys')) {
-          console.log('IndexedDB: keys object store does not exist');
-          db.close();
-        } else {
-          const transaction = db.transaction(['keys'], 'readonly');
-          const store = transaction.objectStore('keys');
-          const privateKey = await new Promise((resolve, reject) => {
-            const request = store.get('privateKey');
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-          });
-          
-          hasIndexedDB = !!privateKey;
-          console.log('IndexedDB: privateKey found =', hasIndexedDB);
-          db.close();
-        }
-      } catch (dbError) {
-        console.log('IndexedDB check failed:', dbError.message || dbError);
+      const form=new FormData();form.append('image',file);
+      const uploaded=await axiosInstance.post('/chat/image',form,{headers:{'Content-Type':'multipart/form-data'},timeout:30000});
+      const response=await axiosInstance.post('/chat/message',{conversationId:selectedConversation.id,messageType:'IMAGE',imageUrl:uploaded.data.imageUrl});
+      const message=response.data.data||response.data;
+      setMessages(prev=>prev.some(m=>m.id===message.id)?prev:[...prev,message]);updateConversationInList(selectedConversation.id,message);
+    }catch(error){toast.error(error.response?.data?.message||'Image could not be sent');}finally{setUploadingImage(false);}
+  };
+
+  const checkEncryptionStatus = async () => {
+    // Legacy network-error fallback opened key setup; keep existing keys locked until the backup can be checked.
+    try {
+      let backup=null;
+      try {backup=(await axiosInstance.get('/chat/encrypted-keys')).data;}
+      catch(error) {if(error.response?.status!==404 || !error.response?.data?.requiresSetup) throw error;}
+      if(backup?.publicKey) await migrateLegacyChatKeys(backup.publicKey);
+      const hasLocal=hasStoredKeys();
+      const devices=(await axiosInstance.get('/devices')).data.devices || [];
+      const fingerprint=getDeviceIdentifier().match(/\[(.*?)\]/)?.[1];
+      const trusted=devices.some(device=>fingerprint && device.name.match(/\[(.*?)\]/)?.[1]===fingerprint);
+      if(trusted && hasLocal && localStorage.getItem(chatStorageKey('chat_public_key'))===backup?.publicKey) {
+        const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(getChatDbName());r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+        const key=await new Promise((resolve,reject)=>{const r=db.transaction('keys','readonly').objectStore('keys').get('privateKey');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});db.close();
+        if(key){setPublicKey(await importPublicKey(backup.publicKey));setPrivateKey(key);setHasKeys(true);setEncryptionStatus('ready');return;}
       }
-      
-      // Step 3: Check if server has encryption keys
-      let serverHasKeys = false;
-      try {
-        console.log('🔍 Checking server for encryption keys...');
-        const keysResponse = await axiosInstance.get('/chat/encrypted-keys');
-        serverHasKeys = !!(keysResponse.data.encryptedPrivateKey && keysResponse.data.privateKeyIV);
-      } catch (serverError) {
-        console.log('Server keys check failed:', serverError);
-      }
-      
-      // Step 4: Check if current device is trusted
-      let isDeviceTrusted = false;
-      try {
-        const currentDeviceId = getDeviceIdentifier();
-        const currentFingerprint = currentDeviceId.match(/\[(.*?)\]/)?.[1];
-        
-        const devicesResponse = await axiosInstance.get('/devices');
-        const devices = devicesResponse.data.devices || [];
-        
-        // Check if current device fingerprint matches any registered device
-        const matchedDevice = devices.find((device) => {
-          // Extract fingerprint from device name if it contains one
-          const deviceFingerprint = device.name.match(/\[(.*?)\]/)?.[1];
-          return deviceFingerprint === currentFingerprint;
-        });
-        
-        isDeviceTrusted = !!matchedDevice;
-        
-        if (matchedDevice) {
-          // Update device activity
-          await axiosInstance.put(`/devices/${encodeURIComponent(matchedDevice.name)}/activity`);
-          console.log('Device activity updated');
-        } else {
-          console.log('Device not registered');
-        }
-      } catch (deviceError) {
-        console.log('Device registration check failed:', deviceError);
-      }
-      
-      console.log('🔍 Encryption status:', { 
-        hasLocal, 
-        hasIndexedDB, 
-        isDeviceTrusted,
-        serverHasKeys 
-      });
-      
-      // If device is trusted and has local keys, auto-load without PIN
-      if (isDeviceTrusted && (hasLocal || hasIndexedDB)) {
-        try {
-          // Try to load keys from localStorage or IndexedDB
-          const storedPublicKey = localStorage.getItem('chat_public_key');
-          if (storedPublicKey && hasIndexedDB) {
-            const db = await new Promise((resolve, reject) => {
-              const request = indexedDB.open('ModaChatEncryption');
-              request.onsuccess = () => resolve(request.result);
-              request.onerror = () => reject(request.error);
-            });
-            
-            const transaction = db.transaction(['keys'], 'readonly');
-            const store = transaction.objectStore('keys');
-            const privateKey = await new Promise((resolve, reject) => {
-              const request = store.get('privateKey');
-              request.onsuccess = () => resolve(request.result);
-              request.onerror = () => reject(request.error);
-            });
-            
-            if (privateKey) {
-              const importedPublicKey = await importPublicKey(storedPublicKey);
-              setPublicKey(importedPublicKey);
-              setPrivateKey(privateKey);
-              setHasKeys(true);
-              setEncryptionStatus('ready')
-              db.close();
-              return;
-            }
-            db.close();
-          }
-        } catch (autoLoadError) {
-          console.error('Auto-load failed:', autoLoadError);
-        }
-      }
-      
-      if (hasLocal || hasIndexedDB || serverHasKeys) {
-        // Keys exist somewhere, ask for PIN to unlock
-        setShowPinModal(true);
-        setIsSettingPin(false);
-      } else {
-        // No keys anywhere, need to set up new encryption
-        setShowPinModal(true);
-        setIsSettingPin(true);
-      }
-    } catch (error) {
-      console.error('Failed to check encryption status:', error);
-      // Default to setup mode on error
-      setShowPinModal(true);
-      setIsSettingPin(true);
-    }
+      setIsSettingPin(!backup && !hasLocal);setShowPinModal(true);setEncryptionStatus('locked');
+    }catch(error){setEncryptionStatus('error');toast.error('Cannot check Chat keys. Retry when your connection is available.');}
   };
 
   // ============================================================================
@@ -330,7 +237,7 @@ const ChatPage = () => {
       await setupEncryptionWithPin(trimmedPin);
     } else {
       // Check if we have a local token
-      const hasLocalToken = localStorage.getItem('chat_pin_token');
+      const hasLocalToken = localStorage.getItem(chatStorageKey('chat_pin_token'));
       
       if (hasLocalToken) {
         // Verify PIN against local token
@@ -383,20 +290,20 @@ const ChatPage = () => {
       const envelopeData = await createEnvelopeEncryption(privateKeyPem, pin, codes);
       console.log('✅ Envelope encryption created');
       
-      // Store non-extractable private key in IndexedDB locally
-      await storeKeysSecurely(publicKeyPem, newPrivateKey, pin);
-      
       const currentDeviceId = getDeviceIdentifier();
       
       // Upload envelope encryption data to server
       await axiosInstance.post('/chat/setup-encryption', {
         publicKey: publicKeyPem,
+        deviceId: getDeviceIdentifier(),
         encryptedPrivateKey: envelopeData.encryptedPrivateKey,
         privateKeyIV: envelopeData.privateKeyIV,
         masterKeyWrappedByPin: envelopeData.masterKeyWrappedByPin,
         pinWrapIV: envelopeData.pinWrapIV,
         recoveryCodeWraps: envelopeData.recoveryCodeWraps
       });
+      // Preserve prior local keys if saving the server backup fails.
+      await storeKeysSecurely(publicKeyPem,newPrivateKey,pin);
       console.log('✅ Envelope encryption uploaded to server');
       
       // Register current device
@@ -544,7 +451,7 @@ const ChatPage = () => {
 
         
         // Try to load local keys anyway (they'll work on this device)
-        const localStoragePublicKey = localStorage.getItem('chat_public_key');
+        const localStoragePublicKey = localStorage.getItem(chatStorageKey('chat_public_key'));
         if (localStoragePublicKey) {
           try {
             // Verify PIN with local token
@@ -683,7 +590,7 @@ const ChatPage = () => {
       const recoveredPrivateKey = await importPrivateKey(privateKeyPem);
       
       // Get public key from localStorage or server
-      let publicKeyPem = localStorage.getItem('chat_public_key');
+      let publicKeyPem = localStorage.getItem(chatStorageKey('chat_public_key'));
       if (!publicKeyPem) {
         const response = await axiosInstance.get('/chat/encrypted-keys');
         publicKeyPem = response.data.publicKey;
@@ -760,11 +667,12 @@ const ChatPage = () => {
       transports: ["websocket"],
     });
 
+    socketRef.current.on('connect',()=>{void refetchRef.current?.();});
     socketRef.current.on('new-message', async ({ conversationId, message }) => {
       // Decrypt incoming message if needed
-      const decryptedMessage = await decryptIncomingMessage(message);
+      const decryptedMessage = await decryptRef.current(message);
       
-      console.log('🔔 New message received:', decryptedMessage);
+
       
       if (selectedConversationRef.current?.id === conversationId) {
         setMessages(prev => {
@@ -831,7 +739,8 @@ const ChatPage = () => {
         decryptedContent = await decryptMessageWithAESKey(
           message.encryptedContent,
           message.iv,
-          message.aesKey
+          // Read legacy raw-key messages only; all new text messages require RSA-wrapped sender keys.
+          message.aesKey.startsWith('rsa:') ? await decryptMessage(message.aesKey.slice(4),privateKey) : message.aesKey
         );
       } else if (message.encryptedAESKey) {
         // Receiver: decrypt AES key with private key, then decrypt message
@@ -870,6 +779,9 @@ const ChatPage = () => {
       console.error('Error fetching conversations:', error);
     }
   };
+
+  decryptRef.current=decryptIncomingMessage;
+  refetchRef.current=async()=>{await fetchConversations();if(selectedConversationRef.current)await fetchMessages(selectedConversationRef.current.id);};
 
   const updateConversationInList = (conversationId, lastMessage) => {
     setConversations(prev => {
@@ -1009,7 +921,7 @@ const ChatPage = () => {
       if (friendPublicKey && hasKeys && privateKey) {
         try {
           console.log('🔐 Encrypting message before sending...');
-          const encrypted = await encryptMessageAES(originalContent, privateKey, friendPublicKey);
+          const encrypted = await encryptMessageAES(originalContent, publicKey, friendPublicKey);
           console.log('✅ Message encrypted successfully');
           
           messageData = {
@@ -1030,7 +942,7 @@ const ChatPage = () => {
           return; // Don't send if encryption fails
         }
       } else {
-        console.log('⚠️ Sending unencrypted message (missing encryption keys)');
+        toast.error('Both users must set up and unlock Chat before sending encrypted text.');setMessageInput(originalContent);setSending(false);return;
       }
 
       // Only send after successful encryption (or if encryption not required)
@@ -1146,6 +1058,7 @@ const ChatPage = () => {
   return (
     <div className="flex h-screen relative-container text-[#353535]">
       <SideNav onCartOpen={() => setCartOpen(true)} />
+      {encryptionStatus==='error' && !showPinModal && <div role="alert" className="fixed top-4 right-4 z-50 rounded-xl border border-[#bfaf92] bg-[#434237] text-white p-4">Chat keys could not be loaded. <button className="underline" onClick={checkEncryptionStatus}>Retry key check</button></div>}
 
       {/* ====================================================================== */}
       {/* PIN MODAL */}
@@ -1547,7 +1460,7 @@ const ChatPage = () => {
                     {encryptionStatus === 'ready' && (
                       <div className="flex items-center gap-1 text-xs text-green-500">
                         <IoShieldCheckmarkOutline className="text-sm" />
-                        <span>End-to-end encrypted</span>
+                        <span>Encrypted text</span>
                       </div>
                     )}
                     {encryptionStatus === 'error' && (
@@ -1587,7 +1500,8 @@ const ChatPage = () => {
                           )}
                           
                           <div className={`max-w-xs`}>
-                            {!msg.productId && (
+                            {msg.messageType==='IMAGE' && msg.imageUrl && <img src={msg.imageUrl} alt="Shared image" loading="lazy" className="max-w-full max-h-72 rounded-xl object-contain" />}
+                            {!msg.productId && msg.messageType!=='IMAGE' && (
                               <div className={`rounded-3xl px-4 py-2 ${
                                 isOwn ? 'bg-[#434237] text-white' : 'bg-[#BFAF92]/50 text-black'
                               }`}>
@@ -1687,7 +1601,8 @@ const ChatPage = () => {
               {/* Message Input */}
               <div className="p-4 border-t border-gray-800">
                 <div className="flex items-center gap-3">
-                  <button className="p-2 hover:bg-gray-900 rounded-full transition">
+                  <input ref={chatImageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Choose Chat image" className="hidden" onChange={sendChatImage} />
+                  <button type="button" aria-label="Send image" title="Send image (media link)" disabled={uploadingImage || !selectedConversation} onClick={()=>chatImageInput.current?.click()} className="p-2 hover:bg-gray-900 rounded-full transition disabled:opacity-40">
                     <IoImageOutline className="text-xl" />
                   </button>
                   

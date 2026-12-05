@@ -20,7 +20,7 @@ export const sendFriendRequest = async (req: Request, res: Response) => {
   try {
     // Check if addressee exists
     const addressee = await prisma.user.findUnique({ where: { id: addresseeId } });
-    if (!addressee) {
+    if (!addressee?.isVerified) {
       return res.status(404).json({ message: "User not found" });
     }
     
@@ -267,6 +267,7 @@ export const searchUsers = async (req: Request, res: Response) => {
       where: {
         AND: [
           { id: { not: req.user.id } }, // Exclude current user
+          { isVerified: true },
           {
             OR: [
               { name: { contains: String(query) } },
