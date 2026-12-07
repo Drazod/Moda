@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../components/header";
 import Footer from "../components/footer";
 import middle from "../assets/store/middle.png";
@@ -20,6 +20,7 @@ const FashionTemplate = () => {
   // HOOKS & STATE
   // ============================================================================
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   // UI State
   const [openSections, setOpenSections] = useState({});
@@ -371,6 +372,7 @@ const FashionTemplate = () => {
                   <div className="flex  items-center bg-transparent border border-[#434237] px-4 py-2 rounded-full">
                     <input
                       type="text"
+                      autoFocus={searchParams.get("focus") === "search"}
                       placeholder={isAiSearchMode ? "AI Search..." : "Search"}
                       className="bg-transparent text-gray-700  focus:outline-none w-48 ml-2 text-sm"
                       value={searchTerm}

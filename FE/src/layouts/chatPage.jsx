@@ -7,7 +7,7 @@ import { SOCKET_URL } from '../configs/apiBaseUrl';
 // IMPORTS
 // ============================================================================
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { 
@@ -1055,8 +1055,21 @@ const ChatPage = () => {
   // ============================================================================
   // RENDER
   // ============================================================================
+  const query = searchQuery.trim().toLowerCase();
+  const visibleConversations = query && !selectedConversation
+    ? conversations.filter(conversation => {
+        const friend = conversation.otherUser || (conversation.user1Id === user?.id ? conversation.user2 : conversation.user1);
+        return friend?.name?.toLowerCase().includes(query) ||
+          conversation.lastMessage?.content?.toLowerCase().includes(query);
+      })
+    : conversations;
+  const visibleMessages = query
+    ? messages.filter(message => !message.productId && message.messageType !== 'IMAGE' &&
+        message.content?.toLowerCase().includes(query))
+    : messages;
+
   return (
-    <div className="flex h-screen relative-container text-[#353535]">
+    <div className="flex h-dvh bg-[#f5f1e8] font-Jsans text-[#434237]">
       <SideNav onCartOpen={() => setCartOpen(true)} />
       {encryptionStatus==='error' && !showPinModal && <div role="alert" className="fixed top-4 right-4 z-50 rounded-xl border border-[#bfaf92] bg-[#434237] text-white p-4">Chat keys could not be loaded. <button className="underline" onClick={checkEncryptionStatus}>Retry key check</button></div>}
 
@@ -1310,14 +1323,15 @@ const ChatPage = () => {
       {/* ====================================================================== */}
       {/* CONVERSATIONS SIDEBAR */}
       {/* ====================================================================== */}
-      <div className="flex-1 ml-20 flex ">
-        <div className="w-96 border-r-[0.1px] border-[#BFAF92] flex flex-col ">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2 min-[900px]:flex-row sm:gap-4 sm:p-4">
+        <div className="flex min-h-0 max-h-[40dvh] shrink-0 flex-col overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#faf5ea] min-[900px]:max-h-none min-[900px]:w-72">
           {/* Sidebar Header */}
           <div className="p-4 ">
             <div className="flex items-center justify-between my-4">
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-semibold">{user?.name || 'User'}</h2>
-                <IoCreateOutline className="text-xl cursor-pointer" />
+                <Link to="/setting" title="Edit profile" aria-label="Edit profile"
+                  className="rounded-lg p-2 hover:bg-[#eee3ce]"><IoCreateOutline className="text-xl" /></Link>
               </div>
             </div>
             
@@ -1328,46 +1342,22 @@ const ChatPage = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search"
-                className="w-full bg-[#BFAF92] text-white pl-8 pr-4 py-2 rounded-full  text-sm"
+                aria-label={selectedConversation ? 'Search loaded messages' : 'Search conversations'}
+                placeholder={selectedConversation ? 'Search messages…' : 'Search conversations…'}
+                className="w-full rounded-xl border border-[#d9ccb3] bg-white pl-8 pr-3 py-2 text-sm focus:outline-[#8b795f]"
               />
             </div>
           </div>
 
-          {/* User Note Section */}
-          <div className="px-4 py-2 ">
-            <div className="flex items-center gap-3 rounded-lg transition">
-              <div className="relative">
-                <div className="w-16 h-16 rounded-full flex items-center justify-center">
-                  <img className="w-16 h-16 rounded-full object-cover"
-                       src={user.avatar?.url} 
-                       alt="User Avatar"  
-                  />
-                </div>
-                <div className="absolute bottom-0 right-0 w-4 h-4 bg-[#FFFFFF] rounded-full flex items-center justify-center text-xs">
-                  +
-                </div>
-              </div>
-              <div>
-                <p className="text-sm font-medium">Your note</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Tab Navigation */}
-          <div className="flex px-4 py-2 items-center ">
-            <div className="flex-1 text-lg font-semibold ">
-              Messages
-            </div>
-            <div className=" justify-end text-sm text-gray-400 ">
-              Requests
-            </div>
+          <div className="flex items-center justify-between gap-2 px-4 py-2">
+            <h1 className="text-lg font-semibold">Messages</h1>
+            <Link to="/modattach/friends" className="text-xs underline">Friends</Link>
           </div>
 
           {/* Conversation List */}
           <div className="flex-1 overflow-y-auto">
-            {conversations.length > 0 ? (
-              conversations.map((conv) => {
+            {visibleConversations.length > 0 ? (
+              visibleConversations.map((conv) => {
                 // Determine the other user (not current user)
                 const friend = conv.otherUser || (conv.user1Id === user.id ? conv.user2 : conv.user1);
                 const isSelected = selectedConversation?.id === conv.id;
@@ -1375,6 +1365,7 @@ const ChatPage = () => {
                   <div
                     key={conv.id}
                     onClick={() => {
+                      setSearchQuery('');
                       setSelectedConversation(conv);
                       // Fetch friend's public key for encryption
                       if (hasKeys && conv.otherUser?.id) {
@@ -1387,8 +1378,8 @@ const ChatPage = () => {
                   >
                     <div className="flex items-center gap-3 w-full">
                       <div className="relative">
-                        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-yellow-400 to-pink-500 flex items-center justify-center">
-                          <div className="w-16 h-16 rounded-full bg-gray-700 flex items-center justify-center text-lg font-semibold">
+                        <div className="w-16 h-16 rounded-full bg-[#d9ccb3] flex items-center justify-center">
+                          <div className="w-16 h-16 rounded-full bg-[#6b604c] text-white flex items-center justify-center text-lg font-semibold">
                             {friend?.name?.charAt(0).toUpperCase()}
                           </div>
                         </div>
@@ -1428,9 +1419,9 @@ const ChatPage = () => {
               })
             ) : (
               <div className="p-8 text-center">
-                <p className="text-gray-400 text-sm">No messages yet</p>
+                <p className="text-sm text-[#686050]">{query && !selectedConversation ? "No matching conversations" : "No messages yet"}</p>
                 <button
-                  onClick={() => navigate('/friends')}
+                  onClick={() => navigate('/modattach/friends')}
                   className="mt-4 px-4 py-2 bg-[#434237] text-white text-sm rounded-lg hover:bg-[#5a594f] transition"
                 >
                   Find Friends
@@ -1443,14 +1434,14 @@ const ChatPage = () => {
         {/* ================================================================== */}
         {/* CHAT AREA */}
         {/* ================================================================== */}
-        <div className="flex-1 flex flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#fffaf1]">
           {selectedConversation ? (
             <>
               {/* Chat Header */}
-              <div className="p-4 border-b-[0.1px] border-[#BFAF92]  flex items-center justify-between">
+              <div className="flex items-center justify-between border-b border-[#d9ccb3] bg-[#faf5ea] p-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-yellow-400 to-pink-500 flex items-center justify-center">
-                    <div className="w-9 h-9 rounded-full bg-gray-700 flex items-center justify-center text-sm font-semibold">
+                  <div className="w-10 h-10 rounded-full bg-[#d9ccb3] flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-full bg-[#6b604c] text-white flex items-center justify-center text-sm font-semibold">
                       {selectedConversation.otherUser?.name?.charAt(0).toUpperCase()}
                     </div>
                   </div>
@@ -1481,16 +1472,16 @@ const ChatPage = () => {
               <div className="flex-1 overflow-y-auto p-6">
                 {loading ? (
                   <div className="text-center py-8 text-gray-400">Loading messages...</div>
-                ) : messages.length > 0 ? (
+                ) : visibleMessages.length > 0 ? (
                   <div className="space-y-4">
-                    {messages.map((msg, index) => {
+                    {visibleMessages.map(msg => {
                       const isOwn = msg.senderId === user?.id;
-                      const isLastOwnMessage = isOwn && index === messages.length - 1;
+                      const isLastOwnMessage = isOwn && msg.id === messages.at(-1)?.id;
                       
                       return (
                         <div key={msg.id} className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
                           {!isOwn && (
-                            <div className="w-7 h-7 rounded-full bg-gray-700 flex items-center justify-center text-xs font-semibold mr-2 flex-shrink-0 overflow-hidden">
+                            <div className="w-7 h-7 rounded-full bg-[#6b604c] text-white flex items-center justify-center text-xs font-semibold mr-2 flex-shrink-0 overflow-hidden">
                               <img 
                                 src={msg.sender?.avatar?.url || selectedConversation.otherUser?.avatar?.url || ""} 
                                 alt={msg.sender?.name || selectedConversation.otherUser?.name || "User"}
@@ -1547,7 +1538,7 @@ const ChatPage = () => {
                           </div>
                           
                           {isOwn && (
-                            <div className="w-7 h-7 rounded-full bg-gray-700 flex items-center justify-center text-xs font-semibold ml-2 flex-shrink-0 overflow-hidden">
+                            <div className="w-7 h-7 rounded-full bg-[#6b604c] text-white flex items-center justify-center text-xs font-semibold ml-2 flex-shrink-0 overflow-hidden">
                               <img 
                                 src={user?.avatar?.url || ""} 
                                 alt={user?.name || "You"}
@@ -1562,7 +1553,7 @@ const ChatPage = () => {
                     {/* Typing Indicator */}
                     {isTyping && (
                       <div className="flex justify-start">
-                        <div className="w-7 h-7 rounded-full bg-gray-700 flex items-center justify-center text-xs font-semibold mr-2 flex-shrink-0 overflow-hidden">
+                        <div className="w-7 h-7 rounded-full bg-[#6b604c] text-white flex items-center justify-center text-xs font-semibold mr-2 flex-shrink-0 overflow-hidden">
                           <img 
                             src={selectedConversation.otherUser?.avatar?.url || ""} 
                             alt={selectedConversation.otherUser?.name || "User"}
@@ -1582,24 +1573,24 @@ const ChatPage = () => {
                     <div ref={messagesEndRef} />
                   </div>
                 ) : (
-                  <div className="text-center py-16">
-                    <div className="inline-flex items-center justify-center w-20 h-20 border-2 border-white rounded-full mb-4">
-                      <IoPaperPlaneOutline className="text-3xl" />
-                    </div>
-                    <h3 className="text-xl font-normal mb-2">Your messages</h3>
-                    <p className="text-gray-400 text-sm mb-6">Send a message to start a chat.</p>
-                    <button
-                      onClick={() => setMessageInput('Hello!')}
-                      className="px-6 py-2 bg-[#434237] text-white text-sm font-semibold rounded-lg hover:bg-[#5a594f] transition"
-                    >
-                      Send message
-                    </button>
+                  <div className="px-4 py-14 text-center">
+                    {query ? (
+                      <p className="text-sm text-[#686050]">No matching text in loaded messages.</p>
+                    ) : (
+                      <>
+                        <p className="mb-4 text-sm text-[#686050]">Send a message to start a chat.</p>
+                        <button onClick={() => setMessageInput('Hello!')}
+                          className="rounded-lg bg-[#434237] px-5 py-2 text-sm text-white hover:bg-[#5a594f]">
+                          Write a greeting
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
 
               {/* Message Input */}
-              <div className="p-4 border-t border-gray-800">
+              <div className="border-t border-[#d9ccb3] bg-[#faf5ea] p-3">
                 <div className="flex items-center gap-3">
                   <input ref={chatImageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Choose Chat image" className="hidden" onChange={sendChatImage} />
                   <button type="button" aria-label="Send image" title="Send image (media link)" disabled={uploadingImage || !selectedConversation} onClick={()=>chatImageInput.current?.click()} className="p-2 hover:bg-gray-900 rounded-full transition disabled:opacity-40">
@@ -1612,7 +1603,7 @@ const ChatPage = () => {
                     onChange={handleTyping}
                     onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && sendMessage()}
                     placeholder="Message..."
-                    className="flex-1 bg-transparent border border-gray-700 rounded-full px-4 py-2 focus:outline-none text-sm"
+                    className="min-w-0 flex-1 rounded-full border border-[#d9ccb3] bg-white px-4 py-2 text-sm focus:outline-[#8b795f]"
                   />
                   
                   {messageInput.trim() ? (
@@ -1634,16 +1625,16 @@ const ChatPage = () => {
           ) : (
             <div className="flex-1 flex items-center justify-center">
               <div className="text-center">
-                <div className="inline-flex items-center justify-center w-24 h-24 border-2 border-white rounded-full mb-6">
+                <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-[#eee3ce]">
                   <IoPaperPlaneOutline className="text-4xl" />
                 </div>
                 <h3 className="text-2xl font-light mb-2">Your messages</h3>
-                <p className="text-gray-400 text-sm mb-6">Send private messages to a friend or group.</p>
+                <p className="text-gray-400 text-sm mb-6">Choose a conversation or find a friend.</p>
                 <button
-                  onClick={() => navigate('/friends')}
+                  onClick={() => navigate('/modattach/friends')}
                   className="px-6 py-2 bg-[#434237] text-white text-sm font-semibold rounded-lg hover:bg-[#5a594f] transition"
                 >
-                  Send message
+                  Find friends
                 </button>
               </div>
             </div>

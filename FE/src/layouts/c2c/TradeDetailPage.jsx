@@ -81,7 +81,7 @@ const TradeDetailPage = () => {
     } catch (error) {
       console.error('Error fetching trade:', error);
       toast.error(error.response?.data?.message || 'Failed to load trade details');
-      navigate('/marketplace/my-trades');
+      navigate('/modattach/marketplace/my-trades');
     } finally {
       setLoading(false);
     }
@@ -279,7 +279,7 @@ const TradeDetailPage = () => {
     return (
       <div className="flex h-screen text-[#353535]">
         <SideNav />
-        <div className="flex-1 ml-20 flex justify-center items-center">
+        <div className="flex-1 min-w-0 flex justify-center items-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#2D2D2D]"></div>
         </div>
       </div>
@@ -293,12 +293,12 @@ const TradeDetailPage = () => {
     <div className="flex h-screen text-[#353535]">
       <SideNav />
       
-      <div className="flex-1 ml-20 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* Header */}
         <div className="bg-[#E6DAC4] shadow-md px-6 py-4">
           <div className="flex items-center justify-between">
             <button
-              onClick={() => navigate('/marketplace/my-trades')}
+              onClick={() => navigate('/modattach/marketplace/my-trades')}
               className="flex items-center gap-2 text-[#2D2D2D] hover:text-[#3D3D3D] transition-colors"
             >
               <IoChevronBack size={24} />

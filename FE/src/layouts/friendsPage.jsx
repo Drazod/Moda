@@ -4,16 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import SideNav from '../components/SideNav';
 import CartModal from './cart';
 import axiosInstance from '../configs/axiosInstance';
-import toast from 'react-hot-toast';
-import { 
-  IoPersonAdd, 
-  IoCheckmarkCircle, 
-  IoCloseCircle, 
-  IoSearch,
-  IoChatbubbleOutline,
-  IoPersonRemoveOutline,
-  IoPaperPlaneOutline
-} from 'react-icons/io5';
+import { showCartNotice } from '../context/CartContext';
+import { IoSearch, IoPaperPlaneOutline } from 'react-icons/io5';
 
 const FriendsPage = () => {
   const navigate = useNavigate();
@@ -26,124 +18,126 @@ const FriendsPage = () => {
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [showMessagePopup, setShowMessagePopup] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [recent, setRecent] = useState([]);
+  const historyKey = user?.id ? `moda:friends:search:${user.id}` : null;
+  const query = searchQuery.trim();
 
   useEffect(() => {
-    if (activeTab === 'friends') {
-      fetchFriends();
-    } else if (activeTab === 'requests') {
-      fetchPendingRequests();
-    }
-  }, [activeTab,user?.id]);
-
-  const fetchFriends = async () => {
-    setLoading(true);
+    setRecent([]);
+    if (!historyKey) return;
     try {
-      const response = await axiosInstance.get('/friendship/friends');
-      setFriends(response.data.friends || []);
-    } catch (error) {
-      console.error('Error fetching friends:', error);
-      toast.error('Failed to load friends');
-    } finally {
-      setLoading(false);
+      const saved = JSON.parse(localStorage.getItem(historyKey) || '[]');
+      if (Array.isArray(saved)) setRecent(saved.filter(term => typeof term === 'string').slice(0, 5));
+    } catch {
+      // Storage can be disabled; search remains available.
     }
-  };
+  }, [historyKey]);
 
-  const fetchPendingRequests = async () => {
+  useEffect(() => {
+    const refresh = () => setRevision(value => value + 1);
+    window.addEventListener('friendship-refresh', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('friendship-refresh', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
     setLoading(true);
-    try {
-      const response = await axiosInstance.get('/friendship/requests');
-      setPendingRequests(response.data.requests || []);
-    } catch (error) {
-      console.error('Error fetching requests:', error);
-      toast.error('Failed to load friend requests');
-    } finally {
-      setLoading(false);
-    }
-  };
+    Promise.all([
+      axiosInstance.get('/friendship/friends', options),
+      axiosInstance.get('/friendship/requests', options),
+    ]).then(([friendResponse, requestResponse]) => {
+      if (controller.signal.aborted) return;
+      setFriends(friendResponse.data.friends || []);
+      setPendingRequests(requestResponse.data.requests || []);
+    }).catch(() => {
+      if (!controller.signal.aborted) showCartNotice({ name: 'Friends' }, 'Could not refresh friends or requests');
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [user?.id, revision]);
 
-  const searchUsers = async () => {
-    if (!searchQuery.trim()) {
+  useEffect(() => {
+    if (activeTab !== 'search' || !query || !historyKey) {
       setSearchResults([]);
+      setSearchLoading(false);
       return;
     }
-
+    const controller = new AbortController();
     setSearchLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await axiosInstance.get('/friendship/search', {
+          params: { query }, signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setSearchResults(data.users || []);
+      } catch {
+        if (!controller.signal.aborted) showCartNotice({ name: 'Friends' }, 'Could not search users');
+      } finally {
+        if (!controller.signal.aborted) setSearchLoading(false);
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeTab, query, historyKey, revision]);
+
+  const rememberSearch = term => {
+    if (!historyKey || !term) return;
+    const next = [term, ...recent.filter(item => item.toLowerCase() !== term.toLowerCase())].slice(0, 5);
+    setRecent(next);
+    try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* Optional storage */ }
+  };
+
+  const changeRelationship = async (method, url, data) => {
+    setBusy(true);
     try {
-      const response = await axiosInstance.get('/friendship/search', {
-        params: { query: searchQuery }
-      });
-      setSearchResults(response.data.users || []);
-      console.log(searchResults);
+      const response = await axiosInstance({ method, url, data });
+      showCartNotice({ name: 'Friends' }, response.data.message);
     } catch (error) {
-      console.error('Error searching users:', error);
-      toast.error('Failed to search users');
+      showCartNotice({ name: 'Friends' }, error.response?.data?.message || 'Could not update relationship');
     } finally {
-      setSearchLoading(false);
+      setRevision(value => value + 1);
+      setBusy(false);
     }
   };
 
-  const sendFriendRequest = async (userId) => {
-    try {
-      await axiosInstance.post('/friendship/request', { addresseeId: userId });
-      toast.success('Friend request sent!');
-      searchUsers(); // Refresh search results
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to send request');
-    }
-  };
-
-  const acceptRequest = async (friendshipId) => {
-    try {
-      await axiosInstance.put(`/friendship/accept/${friendshipId}`);
-      toast.success('Friend request accepted!');
-      fetchPendingRequests();
-      fetchFriends();
-    } catch (error) {
-      toast.error('Failed to accept request');
-    }
-  };
-
-  const rejectRequest = async (friendshipId) => {
-    try {
-      await axiosInstance.delete(`/friendship/reject/${friendshipId}`);
-      toast.success('Friend request rejected');
-      fetchPendingRequests();
-    } catch (error) {
-      toast.error('Failed to reject request');
-    }
-  };
-
-  const removeFriend = async (friendshipId) => {
-    if (!confirm('Are you sure you want to remove this friend?')) return;
-
-    try {
-      await axiosInstance.delete(`/friendship/remove/${friendshipId}`);
-      toast.success('Friend removed');
-      fetchFriends();
-    } catch (error) {
-      toast.error('Failed to remove friend');
+  const acceptRequest = id => changeRelationship('put', `/friendship/accept/${id}`);
+  const rejectRequest = id => changeRelationship('delete', `/friendship/reject/${id}`);
+  const removeFriend = id => {
+    if (confirm('Are you sure you want to remove this friend?')) {
+      void changeRelationship('delete', `/friendship/remove/${id}`);
     }
   };
 
   const startChat = (friendId) => {
-    navigate(`/chat?friendId=${friendId}`);
+    navigate(`/modattach/chat?friendId=${friendId}`);
   };
 
   return (
-    <div className="flex min-h-screen relative-container font-Jsans">
+    <div className="flex min-h-screen bg-[#f5f1e8] font-Jsans text-[#434237]">
       {/* Side Navigation */}
       <SideNav onCartOpen={() => setCartOpen(true)} />
 
       {/* Main Content */}
-      <div className="flex w-full ml-64 ">
+      <div className="min-w-0 flex-1 p-2 sm:p-6">
         {/* Top Section with Search */}
-        <div className='xl:w-3/4'>
-        <div className="noise-overlay px-8 py-6 flex items-center justify-between">
-          <h1 className="text-2xl font-normal">Friends</h1>
+        <div className='mx-auto w-full max-w-4xl overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#faf5ea]'>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d9ccb3] bg-[#eee3ce] px-3 py-5 sm:px-6">
+          <h1 className="text-3xl font-semibold">Friends</h1>
           
           {/* Search Bar */}
-          <div className="flex-1 max-w-md mx-8">
+          <div className="w-full sm:max-w-xs">
             <div className="relative">
               <IoSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-lg" />
               <input
@@ -151,20 +145,22 @@ const FriendsPage = () => {
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  if (e.target.value.trim()) {
-                    setActiveTab('search');
-                  }
+                  setSearchResults([]);
+                  setActiveTab('search');
                 }}
-                onKeyPress={(e) => e.key === 'Enter' && searchUsers()}
+                onFocus={() => setActiveTab('search')}
+                onBlur={() => { if (!searchLoading && searchResults.length) rememberSearch(query); }}
+                onKeyDown={(e) => e.key === 'Enter' && rememberSearch(query)}
+                maxLength={254}
                 placeholder="Search friends..."
-                className="w-full pl-10 pr-4 py-2 bg-gray-100 rounded-lg focus:outline-none focus:bg-gray-200"
+                className="w-full pl-10 pr-4 py-2 border border-[#d9ccb3] bg-white rounded-xl focus:outline-[#8b795f]"
               />
             </div>
           </div>
         </div>
 
         {/* Content Area */}
-        <div className="px-8 py-6">
+        <div className="px-3 py-5 sm:px-6">
           {/* Tabs */}
           <div className="flex gap-8 mb-6 ">
             <button
@@ -187,7 +183,7 @@ const FriendsPage = () => {
             >
               Requests
               {pendingRequests.length > 0 && (
-                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 bg-[#434237] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
                   {pendingRequests.length}
                 </span>
               )}
@@ -197,32 +193,64 @@ const FriendsPage = () => {
         {/* Search Tab */}
         {activeTab === 'search' && (
           <div>
-            {searchResults.length > 0 ? (
+            {!query && recent.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 mb-4">
+                <span className="text-sm">Recent searches</span>
+                {recent.map(term => (
+                  <button key={term} className="rounded-lg bg-gray-100 px-3 py-1 text-sm"
+                    onClick={() => { setSearchQuery(term); rememberSearch(term); }}>{term}</button>
+                ))}
+                <button className="text-sm underline" onClick={() => {
+                  setRecent([]);
+                  try { localStorage.removeItem(historyKey); } catch { /* Optional storage */ }
+                }}>Clear</button>
+              </div>
+            )}
+            {searchLoading ? (
+              <div className="text-center py-12">Searching...</div>
+            ) : searchResults.length > 0 ? (
               <div className="grid gap-4 max-w-2xl">
                 {searchResults.map((user) => (
-                  <div key={user.id} className="flex items-center justify-between py-3">
+                  <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dac4] bg-[#fffaf1] p-3">
                     <div className="flex items-center gap-3">
                       <div className="w-11 h-11 rounded-full bg-gray-200 flex items-center justify-center text-lg font-semibold text-gray-600">
                         {user.name?.charAt(0).toUpperCase()}
                       </div>
                       <div>
                         <h3 className="font-semibold text-sm">{user.name}</h3>
-                        <p className="text-xs text-gray-500">{user.email}</p>
+                        <p className="break-all text-xs text-gray-600">{user.email}</p>
                       </div>
                     </div>
                     
                     {!user.friendshipStatus && (
                       <button
-                        onClick={() => sendFriendRequest(user.id)}
+                        disabled={busy}
+                        onClick={() => {
+                          rememberSearch(query);
+                          void changeRelationship('post', '/friendship/request', { addresseeId: user.id });
+                        }}
                         className="px-4 py-1.5 bg-[#434237] text-white text-sm font-medium rounded-lg hover:bg-[#5a594f] transition"
                       >
                         Follow
                       </button>
                     )}
-                    {user.friendshipStatus === 'pending' && (
-                      <span className="text-xs text-gray-500 px-4 py-1.5 bg-gray-100 rounded-lg">Requested</span>
+                    {user.requestDirection === 'outgoing' && (
+                      <div className="flex items-center gap-2 text-sm">
+                        <span>Request sent</span>
+                        <button disabled={busy} className="underline" onClick={() =>
+                          changeRelationship('delete', `/friendship/cancel/${user.friendshipId}`)}>Withdraw</button>
+                      </div>
                     )}
-                    {user.friendshipStatus === 'friends' && (
+                    {user.requestDirection === 'incoming' && (
+                      <div className="flex items-center gap-2 text-sm">
+                        <span>Incoming request</span>
+                        <button disabled={busy} className="rounded-lg bg-[#434237] px-3 py-1.5 text-white"
+                          onClick={() => acceptRequest(user.friendshipId)}>Accept</button>
+                        <button disabled={busy} className="underline"
+                          onClick={() => rejectRequest(user.friendshipId)}>Reject</button>
+                      </div>
+                    )}
+                    {user.friendshipStatus === 'ACCEPTED' && (
                       <button
                         onClick={() => startChat(user.id)}
                         className="px-4 py-1.5 bg-gray-200 text-black text-sm font-medium rounded-lg hover:bg-gray-300 transition"
@@ -253,25 +281,27 @@ const FriendsPage = () => {
             ) : pendingRequests.length > 0 ? (
               <div className="grid gap-4 max-w-2xl">
                 {pendingRequests.map((request) => (
-                  <div key={request.id} className="flex items-center justify-between py-3">
+                  <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dac4] bg-[#fffaf1] p-3">
                     <div className="flex items-center gap-3">
                       <div className="w-11 h-11 rounded-full bg-gray-200 flex items-center justify-center text-lg font-semibold text-gray-600">
                         {request.requester?.name?.charAt(0).toUpperCase()}
                       </div>
                       <div>
                         <h3 className="font-semibold text-sm">{request.requester?.name}</h3>
-                        <p className="text-xs text-gray-500">{request.requester?.email}</p>
+                        <p className="break-all text-xs text-gray-600">{request.requester?.email}</p>
                       </div>
                     </div>
                     
                     <div className="flex gap-2">
                       <button
+                        disabled={busy}
                         onClick={() => acceptRequest(request.id)}
-                        className="px-4 py-1.5 bg-blue-500 text-white text-sm font-medium rounded-lg hover:bg-blue-600 transition"
+                        className="px-4 py-1.5 bg-[#434237] text-white text-sm font-medium rounded-lg hover:bg-[#5a594f] transition"
                       >
                         Accept
                       </button>
                       <button
+                        disabled={busy}
                         onClick={() => rejectRequest(request.id)}
                         className="px-4 py-1.5 bg-gray-200 text-black text-sm font-medium rounded-lg hover:bg-gray-300 transition"
                       >
@@ -297,14 +327,14 @@ const FriendsPage = () => {
             ) : friends.length > 0 ? (
               <div className="grid gap-4 max-w-2xl">
                 {friends.map((friend) => (
-                  <div key={friend.id} className="flex items-center justify-between py-3">
+                  <div key={friend.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5dac4] bg-[#fffaf1] p-3">
                     <div className="flex items-center gap-3">
                       <div className="w-11 h-11 rounded-full bg-gray-200 flex items-center justify-center text-lg font-semibold text-gray-600">
                         {friend?.name?.charAt(0).toUpperCase()}
                       </div>
                       <div>
                         <h3 className="font-semibold text-sm">{friend?.name}</h3>
-                        <p className="text-xs text-gray-500">{friend?.email}</p>
+                        <p className="break-all text-xs text-gray-600">{friend?.email}</p>
                       </div>
                     </div>
                     
@@ -317,7 +347,8 @@ const FriendsPage = () => {
                         Message
                       </button>
                       <button
-                        onClick={() => removeFriend(friend.id)}
+                        disabled={busy}
+                        onClick={() => removeFriend(friend.friendshipId)}
                         className="px-4 py-1.5 bg-gray-100 text-gray-600 text-sm font-medium rounded-lg hover:bg-gray-200 transition"
                         title="Remove friend"
                       >
@@ -343,44 +374,16 @@ const FriendsPage = () => {
         </div>
         </div>
 
-        {/* Suggested Users Section (Right Side) */}
-        <div className="w-1/4 h-screen  p-6 overflow-y-auto hidden xl:block">
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-gray-500">Suggested for you</h2>
-              <button className="text-xs font-semibold text-black">See All</button>
-            </div>
-            
-            {/* Suggested users would go here - using friends as placeholder */}
-            <div className="space-y-4">
-              {friends.slice(0, 5).map((friend) => (
-                <div key={friend.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-xs font-semibold text-gray-600">
-                      {friend?.name?.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-xs">{friend?.name}</h3>
-                      <p className="text-xs text-gray-400">Suggested</p>
-                    </div>
-                  </div>
-                  <button className="text-xs font-semibold text-blue-500 hover:text-blue-600">
-                    Follow
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Message Popup Button (Bottom Right) */}
       <button
-        onClick={() => navigate('/chat')}
-        className="fixed bottom-6 right-6 bg-black text-white p-4 rounded-full shadow-lg hover:bg-gray-800 transition z-50"
+        onClick={() => navigate('/modattach/chat')}
+        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full border border-[#bfaf92] bg-[#434237] px-4 py-3 text-white shadow-xl ring-4 ring-[#e6dac4] hover:bg-[#5a594f]"
         title="Messages"
       >
-        <IoPaperPlaneOutline className="text-2xl" />
+        <IoPaperPlaneOutline className="text-xl" aria-hidden="true" />
+        <span className="text-sm font-semibold">Messages</span>
       </button>
 
       {/* Cart Modal */}

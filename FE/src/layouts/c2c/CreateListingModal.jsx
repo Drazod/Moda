@@ -150,7 +150,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
       
       toast.success('Listing created successfully!');
       onSuccess();
-      navigate(`/marketplace/listing/${response.data.data.id}`);
+      navigate(`/modattach/marketplace/listing/${response.data.data.id}`);
     } catch (error) {
       console.error('Error creating listing:', error);
       toast.error(error.response?.data?.message || 'Failed to create listing');

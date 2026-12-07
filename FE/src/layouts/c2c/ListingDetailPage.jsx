@@ -36,7 +36,7 @@ const ListingDetailPage = () => {
     } catch (error) {
       console.error('Error fetching listing:', error);
       toast.error('Failed to load listing details');
-      navigate('/marketplace');
+      navigate('/modattach/marketplace');
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ const ListingDetailPage = () => {
       toast.success('Trade initiated successfully! Pay cash when you receive the item.');
       // Handle both response.data.data and response.data patterns
       const tradeId = response.data?.data?.id || response.data?.id;
-      navigate(`/marketplace/trades/${tradeId}`);
+      navigate(`/modattach/marketplace/trades/${tradeId}`);
     } catch (error) {
       console.error('Error initiating trade:', error);
       toast.error(error.response?.data?.message || 'Failed to initiate trade');
@@ -138,7 +138,7 @@ const ListingDetailPage = () => {
     return (
       <div className="flex h-screen text-[#353535]">
         <SideNav />
-        <div className="flex-1 ml-20 flex items-center justify-center">
+        <div className="flex-1 min-w-0 flex items-center justify-center">
           <span className="text-xl">Loading...</span>
         </div>
       </div>
@@ -149,14 +149,14 @@ const ListingDetailPage = () => {
     <div className="flex h-screen text-[#353535]">
       <SideNav />
       
-      <div className="flex-1 ml-20 overflow-y-auto relative-container noise-overlay">
+      <div className="flex-1 min-w-0 overflow-y-auto relative-container noise-overlay">
         <div className="pt-20 text-gray-800 font-sans">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 px-12 mx-auto">
           {/* LEFT – Images (2 columns) */}
           <div className="lg:col-span-2">
             {/* Back to Marketplace */}
             <button
-              onClick={() => navigate('/marketplace')}
+              onClick={() => navigate('/modattach/marketplace')}
               className="text-[#353535] hover:text-black text-sm mb-4 font-Jsans flex items-center gap-1 hover:underline"
             >
               ← Back to Marketplace

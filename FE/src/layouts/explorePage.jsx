@@ -319,7 +319,7 @@ const ExplorePage = () => {
     <div className="flex h-screen relative-container">
       <SideNav onCartOpen={() => setCartOpen(true)} />
 
-      <div className="flex-1 ml-20 overflow-y-auto">
+      <div className="flex-1 min-w-0 overflow-y-auto">
         <div className="max-w-6xl mx-auto px-4 py-8">
           <h1 className="text-2xl font-semibold mb-6">Explore</h1>
 

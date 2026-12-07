@@ -124,7 +124,7 @@ const MarketplacePage = ({createIntent = false}) => {
   };
 
   const handleViewListing = (listingId) => {
-    navigate(`/marketplace/listing/${listingId}`);
+    navigate(`/modattach/marketplace/listing/${listingId}`);
   };
 
   return (
@@ -144,7 +144,7 @@ const MarketplacePage = ({createIntent = false}) => {
                 {activeTab === 'my' ? "You don't have any listings yet" : "No listings found"}
               </p>
               <button
-                onClick={() => navigate('/marketplace/create')}
+                onClick={() => navigate('/modattach/marketplace/create')}
                 className="px-6 py-2 bg-[#2D2D2D] text-white rounded-lg hover:bg-[#3D3D3D] transition-colors"
               >
                 Create First Listing
@@ -366,10 +366,10 @@ const MarketplacePage = ({createIntent = false}) => {
       {/* Create Listing Modal */}
       {showCreateModal && (
         <CreateListingModal
-          onClose={() => {setShowCreateModal(false);if(createIntent)navigate('/marketplace',{replace:true});}}
+          onClose={() => {setShowCreateModal(false);if(createIntent)navigate('/modattach/marketplace',{replace:true});}}
           onSuccess={() => {
             setShowCreateModal(false);
-            if(createIntent)navigate('/marketplace',{replace:true});else fetchListings();
+            if(createIntent)navigate('/modattach/marketplace',{replace:true});else fetchListings();
           }}
         />
       )}

@@ -156,7 +156,7 @@ const MyTradesPage = () => {
             <div className="text-center py-20">
               <p className="text-gray-500 text-lg mb-4">No trades found</p>
               <button
-                onClick={() => navigate('/marketplace')}
+                onClick={() => navigate('/modattach/marketplace')}
                 className="px-6 py-2 bg-[#2D2D2D] text-white rounded-lg hover:bg-[#3D3D3D] transition-colors"
               >
                 Browse Marketplace
@@ -172,7 +172,7 @@ const MyTradesPage = () => {
                   <div
                     key={trade.id}
                     className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow cursor-pointer"
-                    onClick={() => navigate(`/marketplace/trades/${trade.id}`)}
+                    onClick={() => navigate(`/modattach/marketplace/trades/${trade.id}`)}
                   >
                     <div className="p-4">
                       {/* Header */}

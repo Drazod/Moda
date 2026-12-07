@@ -1,8 +1,13 @@
+import ModAttachPage from './layouts/ModAttachPage';
+import { io } from 'socket.io-client';
+import { useAuth } from './context/AuthContext';
+import { showCartNotice } from './context/CartContext';
+import { SOCKET_URL } from './configs/apiBaseUrl';
 import OtpVerificationPage from "./layouts/OtpVerificationPage";
 import { Toaster } from "react-hot-toast";
 import React from "react";
 import { CartProvider } from "./context/CartContext";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Welcome from "./layouts/welcomePage";
 import Home from "./layouts/homePage";
 import Store from "./layouts/storePage";
@@ -47,8 +52,28 @@ import CreateAdminAccount from './layouts/dash/createAdminAccount.jsx';
 import PaymentFail from "./layouts/paymentfail.jsx";
 import PaymentReturn from "./layouts/paymentreturn.jsx";
 import PaymentSuccess from "./layouts/paymentsuccess.jsx";
+function LegacyModAttachRoute() {
+  // Keep old bookmarks and chat links working, including friendId queries and anchors.
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={`/modattach${pathname}${search}${hash}`} />;
+}
+
 const App = () => {
   usePresenceHeartbeat(20000);
+  const { user } = useAuth();
+  React.useEffect(() => {
+    const token = localStorage.getItem('auth_token');
+    if (!user?.id || !token) return;
+
+    const socket = io(SOCKET_URL, { auth: { token }, transports: ['websocket'] });
+    const refresh = () => window.dispatchEvent(new Event('friendship-refresh'));
+    socket.on('connect', refresh);
+    socket.on('friendship-changed', message => {
+      showCartNotice({ name: 'Friends' }, message);
+      refresh();
+    });
+    return () => socket.disconnect();
+  }, [user?.id]);
   return (
 
   <CartProvider>
@@ -92,26 +117,30 @@ const App = () => {
             <Transactions />
           </RequireAuth>
         } />
-        <Route path="/friends" element={
+        <Route path="/modattach/friends" element={
           <RequireAuth>
             <FriendsPage />
           </RequireAuth>
         } />
-        <Route path="/chat" element={
+        <Route path="/modattach/chat" element={
           <RequireAuth>
             <ChatPage />
           </RequireAuth>
         } />
+        <Route path="/modattach" element={<ModAttachPage />} />
+        <Route path="/friends" element={<LegacyModAttachRoute />} />
+        <Route path="/chat" element={<LegacyModAttachRoute />} />
+        <Route path="/marketplace/*" element={<LegacyModAttachRoute />} />
         {/* C2C Marketplace Routes */}
-        <Route path="/marketplace" element={<MarketplacePage />} />
-        <Route path="/marketplace/create" element={<RequireAuth><MarketplacePage createIntent /></RequireAuth>} />
-        <Route path="/marketplace/listing/:listingId" element={<ListingDetailPage />} />
-        <Route path="/marketplace/my-trades" element={
+        <Route path="/modattach/marketplace" element={<MarketplacePage />} />
+        <Route path="/modattach/marketplace/create" element={<RequireAuth><MarketplacePage createIntent /></RequireAuth>} />
+        <Route path="/modattach/marketplace/listing/:listingId" element={<ListingDetailPage />} />
+        <Route path="/modattach/marketplace/my-trades" element={
           <RequireAuth>
             <MyTradesPage />
           </RequireAuth>
         } />
-        <Route path="/marketplace/trades/:tradeId" element={
+        <Route path="/modattach/marketplace/trades/:tradeId" element={
           <RequireAuth>
             <TradeDetailPage />
           </RequireAuth>
