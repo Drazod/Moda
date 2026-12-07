@@ -3,6 +3,7 @@ import {
   sendFriendRequest,
   acceptFriendRequest,
   rejectFriendRequest,
+  cancelFriendRequest,
   getPendingRequests,
   getFriends,
   removeFriend,
@@ -122,6 +123,7 @@ friendshipRoute.put('/accept/:id', acceptFriendRequest);
  *         description: Friend request rejected
  */
 friendshipRoute.delete('/reject/:id', rejectFriendRequest);
+friendshipRoute.delete('/cancel/:id', cancelFriendRequest);
 
 /**
  * @swagger
