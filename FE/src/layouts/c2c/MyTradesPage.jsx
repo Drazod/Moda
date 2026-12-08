@@ -93,14 +93,14 @@ const MyTradesPage = () => {
     <div className="flex h-screen bg-[#F5F1E8]">
       <SideNav />
       
-      <div className="flex-1 overflow-y-auto">
+      <div className="min-w-0 flex-1 overflow-y-auto p-2 sm:p-4">
         {/* Header */}
-        <div className="sticky top-0 bg-[#E6DAC4] shadow-md z-10 px-6 py-4">
+        <div className="mx-auto max-w-7xl rounded-2xl border border-[#d9ccb3] bg-[#e6dac4] px-3 py-4 sm:px-6">
           <div className="max-w-7xl mx-auto">
             <h1 className="text-2xl font-bold text-[#2D2D2D] mb-4">My Trades</h1>
 
             {/* Role Tabs */}
-            <div className="flex gap-2 mb-4">
+            <div className="mb-4 flex flex-wrap gap-2">
               {[
                 { value: 'all', label: 'All Trades' },
                 { value: 'buying', label: 'Buying' },
@@ -121,7 +121,7 @@ const MyTradesPage = () => {
             </div>
 
             {/* Status Filter */}
-            <div className="flex gap-2 overflow-x-auto">
+            <div className="flex flex-wrap gap-2">
               {[
                 { value: 'all', label: 'All Status' },
                 { value: 'INITIATED', label: 'Initiated' },
@@ -147,7 +147,7 @@ const MyTradesPage = () => {
         </div>
 
         {/* Trades List */}
-        <div className="max-w-7xl mx-auto px-6 py-6">
+        <div className="mx-auto mt-3 max-w-7xl rounded-2xl border border-[#d9ccb3] bg-[#faf5ea] px-3 py-5 sm:px-6">
           {loading ? (
             <div className="flex justify-center items-center py-20">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#2D2D2D]"></div>

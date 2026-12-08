@@ -52,15 +52,17 @@ import CreateAdminAccount from './layouts/dash/createAdminAccount.jsx';
 import PaymentFail from "./layouts/paymentfail.jsx";
 import PaymentReturn from "./layouts/paymentreturn.jsx";
 import PaymentSuccess from "./layouts/paymentsuccess.jsx";
-function LegacyModAttachRoute() {
+function LegacyModAttachRoute({ destination }) {
   // Keep old bookmarks and chat links working, including friendId queries and anchors.
   const { pathname, search, hash } = useLocation();
-  return <Navigate replace to={`/modattach${pathname}${search}${hash}`} />;
+  return <Navigate replace to={`${destination || `/modattach${pathname}`}${search}${hash}`} />;
 }
 
 const App = () => {
   usePresenceHeartbeat(20000);
   const { user } = useAuth();
+  const { pathname } = useLocation();
+  const isModAttach = pathname === "/feed" || pathname === "/modattach" || pathname.startsWith("/modattach/");
   React.useEffect(() => {
     const token = localStorage.getItem('auth_token');
     if (!user?.id || !token) return;
@@ -77,12 +79,14 @@ const App = () => {
   return (
 
   <CartProvider>
+  <div className={isModAttach ? "modattach-scale" : undefined}>
   <Routes>
         <Route path="/" element={<Welcome/>}/>
         <Route path="/home" element={<Home/>}/>
         <Route path="/store" element={<Store/>}/>
         
-        <Route path="/explore" element={<ExplorePage/>}/>
+        <Route path="/feed" element={<ExplorePage/>}/>
+        <Route path="/explore" element={<LegacyModAttachRoute destination="/feed" />} />
         <Route path="/product" element={<Product/>}/>
         <Route path="/fitting-room" element={<FittingRoom/>}/>
         <Route path="/cart" element={<CartModal/>}/>
@@ -130,6 +134,8 @@ const App = () => {
         <Route path="/modattach" element={<ModAttachPage />} />
         <Route path="/friends" element={<LegacyModAttachRoute />} />
         <Route path="/chat" element={<LegacyModAttachRoute />} />
+        <Route path="/my-trades" element={<LegacyModAttachRoute destination="/modattach/marketplace/my-trades" />} />
+        <Route path="/modattach/my-trades" element={<LegacyModAttachRoute destination="/modattach/marketplace/my-trades" />} />
         <Route path="/marketplace/*" element={<LegacyModAttachRoute />} />
         {/* C2C Marketplace Routes */}
         <Route path="/modattach/marketplace" element={<MarketplacePage />} />
@@ -168,6 +174,7 @@ const App = () => {
 
         </Route>
   </Routes>
+  </div>
   {/* Toasts */}
         <Toaster
           position="top-right"

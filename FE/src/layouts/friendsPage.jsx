@@ -162,7 +162,7 @@ const FriendsPage = () => {
         {/* Content Area */}
         <div className="px-3 py-5 sm:px-6">
           {/* Tabs */}
-          <div className="flex gap-8 mb-6 ">
+          <div className="mb-6 flex items-start gap-3 sm:gap-4">
             <button
               onClick={() => setActiveTab('friends')}
               className={`pb-3 font-medium text-sm transition ${
@@ -173,6 +173,7 @@ const FriendsPage = () => {
             >
               My Friends ({friends.length})
             </button>
+            <span aria-hidden="true" className="mt-0.5 h-5 w-px shrink-0 bg-[#BFAF92]" />
             <button
               onClick={() => setActiveTab('requests')}
               className={`pb-3 font-medium text-sm transition relative ${
@@ -200,7 +201,7 @@ const FriendsPage = () => {
                   <button key={term} className="rounded-lg bg-gray-100 px-3 py-1 text-sm"
                     onClick={() => { setSearchQuery(term); rememberSearch(term); }}>{term}</button>
                 ))}
-                <button className="text-sm underline" onClick={() => {
+                <button className="rounded-lg bg-[#434237] px-3 py-1 text-sm font-semibold text-white hover:bg-[#5a594f]" onClick={() => {
                   setRecent([]);
                   try { localStorage.removeItem(historyKey); } catch { /* Optional storage */ }
                 }}>Clear</button>
@@ -235,9 +236,9 @@ const FriendsPage = () => {
                       </button>
                     )}
                     {user.requestDirection === 'outgoing' && (
-                      <div className="flex items-center gap-2 text-sm">
-                        <span>Request sent</span>
-                        <button disabled={busy} className="underline" onClick={() =>
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="rounded-lg bg-[#eee3ce] px-3 py-1.5 font-semibold">Request sent</span>
+                        <button disabled={busy} className="rounded-lg border border-[#bfaf92] bg-white px-3 py-1.5 font-medium hover:bg-[#eee3ce]" onClick={() =>
                           changeRelationship('delete', `/friendship/cancel/${user.friendshipId}`)}>Withdraw</button>
                       </div>
                     )}

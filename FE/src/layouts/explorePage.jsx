@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SideNav from '../components/SideNav';
 import CartModal from './cart';
+import { showCartNotice } from '../context/CartContext';
 import axiosInstance from '../configs/axiosInstance';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -234,7 +235,8 @@ const ExplorePage = () => {
     if (files.length === 0) return;
 
     if (uploadedImages.length + files.length > 10) {
-      toast.error('Maximum 10 images allowed');
+      e.target.value = '';
+      showCartNotice({ name: 'Style Feed' }, 'Maximum 10 images allowed');
       return;
     }
 
@@ -243,7 +245,8 @@ const ExplorePage = () => {
     setUploadedImages(prev => [...prev, ...newPreviews]);
     setImageFiles(prev => [...prev, ...files]);
     
-    toast.success(`${files.length} image${files.length > 1 ? 's' : ''} added!`);
+    e.target.value = '';
+    showCartNotice({ name: 'Style Feed' }, `${files.length} image${files.length > 1 ? 's' : ''} added`);
   };
 
   const removeImage = (index) => {
@@ -252,6 +255,7 @@ const ExplorePage = () => {
     
     setUploadedImages(prev => prev.filter((_, i) => i !== index));
     setImageFiles(prev => prev.filter((_, i) => i !== index));
+    showCartNotice({ name: 'Style Feed' }, 'Image removed');
   };
 
   const handleCreatePost = async (e) => {
@@ -296,7 +300,7 @@ const ExplorePage = () => {
       setImageFiles([]);
       setShowCreatePost(false);
       
-      toast.success('Post created successfully! 🎉');
+      showCartNotice({ name: 'Style Feed' }, 'Post created successfully');
     } catch (error) {
       console.error('Error creating post:', error);
       toast.error(error.response?.data?.message || 'Failed to create post');
@@ -316,15 +320,15 @@ const ExplorePage = () => {
   };
 
   return (
-    <div className="flex h-screen relative-container">
+    <div className="flex h-screen bg-[#F5F1E8] font-Jsans text-[#434237]">
       <SideNav onCartOpen={() => setCartOpen(true)} />
 
-      <div className="flex-1 min-w-0 overflow-y-auto">
-        <div className="max-w-6xl mx-auto px-4 py-8">
-          <h1 className="text-2xl font-semibold mb-6">Explore</h1>
+      <div className="min-w-0 flex-1 overflow-y-auto p-2 sm:p-6">
+        <div className="mx-auto max-w-6xl rounded-2xl border border-[#D9CCB3] bg-[#FAF5EA] p-3 sm:p-6">
+          <h1 className="mb-5 text-2xl font-semibold">Style Feed</h1>
 
           {/* Grid Layout */}
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 sm:gap-3">
             {posts.map((post, index) => {
               const isLastPost = index === posts.length - 1;
               
@@ -333,7 +337,7 @@ const ExplorePage = () => {
                   key={post.id}
                   ref={isLastPost ? lastPostRef : null}
                   onClick={() => handlePostClick(post)}
-                  className="relative aspect-square bg-gray-200 cursor-pointer group overflow-hidden"
+                  className="relative aspect-square overflow-hidden rounded-xl border border-[#D9CCB3] bg-[#F5F1E8] cursor-pointer group"
                 >
                   <img
                     src={post.images?.[0]?.imageUrl || post.imageUrls?.[0]}
@@ -366,6 +370,8 @@ const ExplorePage = () => {
             })}
           </div>
 
+          {!loading && posts.length === 0 && <p className="py-12 text-center text-sm text-[#686050]">No posts yet</p>}
+
           {loading && (
             <div className="text-center py-8">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[#BFAF92]"></div>
@@ -377,27 +383,29 @@ const ExplorePage = () => {
       {/* Floating Action Button */}
       <button
         onClick={() => setShowCreatePost(true)}
-        className="fixed bottom-8 right-8 w-16 h-16 bg-[#BFAF92] hover:bg-[#a89d7e] text-white rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 z-40"
-        title="Create Post"
+        className="fixed bottom-5 right-5 w-12 h-12 bg-[#434237] hover:bg-[#5a594f] text-white rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 z-40"
+        title="Create Post" aria-label="Create Post"
       >
         <IoAddCircle className="text-4xl" />
       </button>
 
       {/* Create Post Modal */}
       {showCreatePost && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4" onClick={closeCreatePost}>
-          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#434237]/35 p-2 backdrop-blur-sm sm:p-4" onClick={closeCreatePost}>
+          <div role="dialog" aria-modal="true" aria-labelledby="create-post-heading"
+            className="flex max-h-[calc(var(--modattach-viewport)-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#D9CCB3] bg-[#F5F1E8] shadow-xl"
+            onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b">
-              <h2 className="text-xl font-semibold">Create New Post</h2>
-              <button onClick={closeCreatePost} className="p-2 hover:bg-gray-100 rounded-full">
+              <h2 id="create-post-heading" className="text-xl font-semibold">Create New Post</h2>
+              <button onClick={closeCreatePost} aria-label="Close" className="p-2 hover:bg-gray-100 rounded-full">
                 <IoClose className="text-2xl" />
               </button>
             </div>
 
             {/* Form */}
-            <form onSubmit={handleCreatePost} className="flex flex-col max-h-[calc(90vh-60px)]">
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <form onSubmit={handleCreatePost} className="flex min-h-0 flex-col">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
                 {/* Image Upload Section */}
                 <div className="space-y-3">
                   <label className="block text-sm font-semibold text-gray-700">
@@ -407,7 +415,7 @@ const ExplorePage = () => {
                   {uploadedImages.length === 0 ? (
                     <div
                       onClick={() => fileInputRef.current?.click()}
-                      className="border-2 border-dashed border-gray-300 rounded-xl p-12 flex flex-col items-center justify-center cursor-pointer hover:border-[#BFAF92] hover:bg-gray-50 transition"
+                      className="border-2 border-dashed border-gray-300 rounded-xl p-4 sm:p-8 flex flex-col items-center justify-center cursor-pointer hover:border-[#BFAF92] hover:bg-gray-50 transition"
                     >
                       <IoCloudUploadOutline className="text-6xl text-gray-400 mb-3" />
                       <p className="text-gray-600 font-medium mb-1">Click to upload images</p>
@@ -426,7 +434,8 @@ const ExplorePage = () => {
                             <button
                               type="button"
                               onClick={() => removeImage(index)}
-                              className="absolute top-2 right-2 w-8 h-8 bg-black/70 hover:bg-black rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition"
+                              aria-label={`Remove image ${index + 1}`}
+                              className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-[#434237] text-white shadow ring-2 ring-[#F5F1E8] hover:bg-[#5a594f]"
                             >
                               <IoClose className="text-white text-lg" />
                             </button>
@@ -490,18 +499,18 @@ const ExplorePage = () => {
               </div>
 
               {/* Footer */}
-              <div className="p-4 border-t bg-gray-50 flex gap-3">
+              <div className="flex shrink-0 gap-2 border-t border-[#D9CCB3] bg-[#EEE3CE] p-2 sm:p-4">
                 <button
                   type="button"
                   onClick={closeCreatePost}
-                  className="flex-1 px-6 py-3 border border-gray-300 rounded-lg font-semibold hover:bg-gray-100 transition"
+                  className="flex-1 px-2 py-3 sm:px-6 border border-gray-300 rounded-lg font-semibold hover:bg-gray-100 transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={uploading || uploadedImages.length === 0}
-                  className="flex-1 px-6 py-3 bg-[#BFAF92] hover:bg-[#a89d7e] text-white rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition"
+                  className="flex-1 px-2 py-3 sm:px-6 bg-[#434237] hover:bg-[#5a594f] text-white rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition"
                 >
                   {uploading ? 'Posting...' : 'Share Post'}
                 </button>
@@ -513,21 +522,17 @@ const ExplorePage = () => {
 
       {/* Post Detail Modal */}
       {selectedPost && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center" onClick={closeModal}>
-          <button
-            onClick={closeModal}
-            className="absolute top-4 right-4 text-white text-3xl hover:text-gray-300 z-10"
-          >
-            <IoClose />
-          </button>
-
-          <div className="w-full max-w-6xl h-[90vh] flex bg-black" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#29251e]/55 p-2 backdrop-blur-sm sm:p-4" onClick={closeModal}>
+          <div role="dialog" aria-modal="true" aria-label="Post details"
+            className="flex max-h-[calc(var(--modattach-viewport)-2rem)] max-w-full flex-col overflow-y-auto rounded-2xl border border-[#D9CCB3] bg-[#F5F1E8] shadow-2xl md:flex-row"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === 'Escape') closeModal(); }}>
             {/* Left - Image */}
-            <div className="flex-1 relative bg-black flex items-center justify-center">
+            <div className="relative flex shrink-0 items-center justify-center bg-[#E6DAC4]">
               <img
-                src={selectedPost.imageUrls?.[currentImageIndex]}
+                src={selectedPost.imageUrls?.[currentImageIndex] || selectedPost.images?.[currentImageIndex]?.imageUrl}
                 alt={selectedPost.caption || 'Post'}
-                className="max-w-full max-h-full object-contain"
+                className="block h-auto w-auto max-h-[calc(var(--modattach-viewport)*.38)] max-w-full object-contain md:max-h-[calc(var(--modattach-viewport)*.72)] md:max-w-[min(45vw,30rem)]"
               />
 
               {/* Image Navigation */}
@@ -566,7 +571,7 @@ const ExplorePage = () => {
             </div>
 
             {/* Right - Details */}
-            <div className="w-96 bg-white flex flex-col">
+            <div className="flex min-w-0 max-w-full flex-col bg-[#F5F1E8] text-[1.05rem] md:w-80">
               {/* Header */}
               <div className="p-4 border-b flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center">
@@ -580,16 +585,20 @@ const ExplorePage = () => {
                     <span className="font-semibold">{selectedPost.user?.name?.charAt(0).toUpperCase()}</span>
                   )}
                 </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-sm">{selectedPost.user?.name}</h3>
+                <div className="min-w-0 flex-1 break-words">
+                  <h3 className="font-semibold">{selectedPost.user?.name}</h3>
                   {selectedPost.location && (
-                    <p className="text-xs text-gray-500">{selectedPost.location}</p>
+                    <p className="text-[0.9rem] text-gray-600">{selectedPost.location}</p>
                   )}
                 </div>
+                <button type="button" onClick={closeModal} aria-label="Close post"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#434237] text-xl text-white shadow hover:bg-[#5a594f]">
+                  <IoClose />
+                </button>
               </div>
 
               {/* Caption & Comments */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="max-h-48 flex-1 space-y-4 overflow-y-auto break-words p-4 md:max-h-64">
                 {/* Caption */}
                 {selectedPost.caption && (
                   <div className="flex gap-3">
@@ -604,12 +613,12 @@ const ExplorePage = () => {
                         <span className="text-xs font-semibold">{selectedPost.user?.name?.charAt(0).toUpperCase()}</span>
                       )}
                     </div>
-                    <div className="flex-1">
-                      <p className="text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p >
                         <span className="font-semibold mr-2">{selectedPost.user?.name}</span>
                         {selectedPost.caption}
                       </p>
-                      <p className="text-xs text-gray-500 mt-1">{formatTime(selectedPost.createdAt)}</p>
+                      <p className="text-[0.9rem] text-gray-600 mt-1">{formatTime(selectedPost.createdAt)}</p>
                     </div>
                   </div>
                 )}
@@ -628,12 +637,12 @@ const ExplorePage = () => {
                         <span className="text-xs font-semibold">{comment.user?.name?.charAt(0).toUpperCase()}</span>
                       )}
                     </div>
-                    <div className="flex-1">
-                      <p className="text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p >
                         <span className="font-semibold mr-2">{comment.user?.name}</span>
                         {comment.content}
                       </p>
-                      <p className="text-xs text-gray-500 mt-1">{formatTime(comment.createdAt)}</p>
+                      <p className="text-[0.9rem] text-gray-600 mt-1">{formatTime(comment.createdAt)}</p>
                     </div>
                   </div>
                 ))}
@@ -663,8 +672,8 @@ const ExplorePage = () => {
                 </div>
 
                 <div className="px-3 pb-2">
-                  <p className="font-semibold text-sm">{selectedPost.likesCount || 0} likes</p>
-                  <p className="text-xs text-gray-500 mt-1">{formatTime(selectedPost.createdAt)}</p>
+                  <p className="font-semibold">{selectedPost.likesCount || 0} likes</p>
+                  <p className="text-[0.9rem] text-gray-600 mt-1">{formatTime(selectedPost.createdAt)}</p>
                 </div>
 
                 {/* Comment Input */}
@@ -674,13 +683,12 @@ const ExplorePage = () => {
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     placeholder="Add a comment..."
-                    className="flex-1 outline-none text-sm"
+                    className="min-w-0 flex-1 bg-transparent outline-none"
                   />
-                  {comment.trim() && (
-                    <button type="submit" className="text-[#BFAF92] font-semibold text-sm">
-                      Post
-                    </button>
-                  )}
+                  <button type="submit" disabled={!comment.trim()}
+                    className="rounded-lg bg-[#434237] px-3 py-2 font-semibold text-white hover:bg-[#5a594f] disabled:opacity-40">
+                    Post
+                  </button>
                 </form>
               </div>
             </div>

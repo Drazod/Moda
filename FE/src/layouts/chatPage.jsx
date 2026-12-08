@@ -1318,7 +1318,7 @@ const ChatPage = () => {
       {/* CONVERSATIONS SIDEBAR */}
       {/* ====================================================================== */}
       <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2 min-[900px]:flex-row sm:gap-4 sm:p-4">
-        <div className="flex min-h-0 max-h-[40dvh] shrink-0 flex-col overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#faf5ea] min-[900px]:max-h-none min-[900px]:w-72">
+        <div className="flex min-h-0 modattach-chat-list shrink-0 flex-col overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#faf5ea] min-[900px]:w-72">
           {/* Sidebar Header */}
           <div className="p-4 ">
             <div className="flex items-center justify-between my-4">

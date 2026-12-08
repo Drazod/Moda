@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Sedgwick+Ave+Display&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400..700&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100..700;1,100..700&display=swap");
 @import url('https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@400;700&display=swap');
@@ -379,3 +380,63 @@ input:-webkit-autofill:focus {
 .history-refund-row:hover { background:#f5f1e8; }
 
 .transaction-scroll > .history-refund-grid > div { white-space:nowrap; }
+
+/* Scale the community UI without affecting retail or the browser viewport. */
+.modattach-scale {
+  --modattach-scale: 1.2;
+  --modattach-viewport: calc(100dvh / var(--modattach-scale));
+  zoom: var(--modattach-scale);
+  font-family: "Josefin Sans", sans-serif;
+}
+
+.modattach-scale > :is(.h-screen, .h-dvh) { height: var(--modattach-viewport); }
+.modattach-scale > .min-h-screen { min-height: var(--modattach-viewport); }
+.modattach-scale .modattach-chat-list { max-height: calc(var(--modattach-viewport) * .4); }
+@media (min-width: 900px) {
+  .modattach-scale .modattach-chat-list { max-height: none; }
+}
+
+.modattach-wordmark {
+  font-family: "Stussy Graffiti Script", "Sedgwick Ave Display", "Dancing Script", cursive;
+  font-weight: 400;
+}
+
+.modattach-hero {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+}
+
+.modattach-hero::before,
+.modattach-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.modattach-hero::before {
+  inset: 0 0 0 55%;
+  background: radial-gradient(circle, #bfaf92 1px, transparent 1.5px) 0 0 / 12px 12px;
+  mask-image: linear-gradient(to right, transparent, black);
+  opacity: .55;
+}
+
+.modattach-hero::after {
+  width: 16rem;
+  aspect-ratio: 1;
+  right: -4rem;
+  top: -8rem;
+  border: 2px dashed #bfaf92;
+  border-radius: 50%;
+  box-shadow: 0 0 0 18px #eee3ce;
+}
+
+.modattach-intro { container-type: inline-size; }
+.modattach-intro-title {
+  font-size: clamp(1rem, 11cqi, 4.5rem);
+  overflow-wrap: anywhere;
+}
+.modattach-stitch-dots {
+  background: radial-gradient(circle, currentColor 1px, transparent 1.5px) 0 0 / 10px 10px;
+}
