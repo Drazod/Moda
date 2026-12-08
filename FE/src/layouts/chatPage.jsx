@@ -28,6 +28,7 @@ import {
 
 import SideNav from '../components/SideNav';
 import CartModal from './cart';
+import { showCartNotice } from '../context/CartContext';
 import axiosInstance from '../configs/axiosInstance';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -113,6 +114,8 @@ const ChatPage = () => {
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const recoveryBusyRef = useRef(false);
   const [isSettingPin, setIsSettingPin] = useState(false);
   const [confirmPin, setConfirmPin] = useState('');
   
@@ -220,6 +223,7 @@ const ChatPage = () => {
   // ENCRYPTION - PIN HANDLING
   // ============================================================================
   const handlePinSubmit = async () => {
+    if (encryptionStatus === 'initializing') return;
     setPinError('');
     
     // Trim PIN to remove any accidental whitespace
@@ -303,7 +307,11 @@ const ChatPage = () => {
         recoveryCodeWraps: envelopeData.recoveryCodeWraps
       });
       // Preserve prior local keys if saving the server backup fails.
-      await storeKeysSecurely(publicKeyPem,newPrivateKey,pin);
+      try {
+        await storeKeysSecurely(publicKeyPem, newPrivateKey, pin);
+      } catch {
+        showCartNotice({ name: 'Chat security' }, 'Backup saved. This browser could not store a local copy.');
+      }
       console.log('✅ Envelope encryption uploaded to server');
       
       // Register current device
@@ -331,7 +339,7 @@ const ChatPage = () => {
       setEncryptionStatus('ready');
       
       if (isRecovery) {
-        toast.success('🔐 New PIN set successfully');
+        showCartNotice({ name: 'Chat security' }, '🔐 New PIN set successfully');
       }
     } catch (error) {
       console.error('Encryption setup failed:', error);
@@ -417,7 +425,6 @@ const ChatPage = () => {
         );
         
         // Import the decrypted private key
-        const { importPrivateKey } = await import('../utils/encryption');
         const restoredPrivateKey = await importPrivateKey(privateKeyPem);
         const importedPublicKey = await importPublicKey(serverKeys.publicKey);
         
@@ -430,7 +437,7 @@ const ChatPage = () => {
         setEncryptionStatus('ready');
         setShowPinModal(false);
         setPinInput('');
-        toast.success('🔐 Keys restored from server');
+        showCartNotice({ name: 'Chat security' }, '🔐 Keys restored from server');
         console.log('✅ Token created in localStorage for future use');
         
         // Register device if not already registered
@@ -575,47 +582,34 @@ const ChatPage = () => {
   };
   
   const handleRecoveryCodeSubmit = async () => {
-    setRecoveryError('');
-    
-    if (!recoveryCodeInput.trim()) {
+    if (recoveryBusyRef.current) return;
+    const code = recoveryCodeInput.trim();
+    if (!code) {
       setRecoveryError('Please enter a recovery code');
       return;
     }
-    
+
+    recoveryBusyRef.current = true;
+    setRecoveryBusy(true);
+    setRecoveryError('');
     try {
-      // Recover with code using envelope decryption
-      const privateKeyPem = await recoverWithCode(recoveryCodeInput.trim(), axiosInstance);
-      
-      // Import the recovered private key
-      const recoveredPrivateKey = await importPrivateKey(privateKeyPem);
-      
-      // Get public key from localStorage or server
-      let publicKeyPem = localStorage.getItem(chatStorageKey('chat_public_key'));
-      if (!publicKeyPem) {
-        const response = await axiosInstance.get('/chat/encrypted-keys');
-        publicKeyPem = response.data.publicKey;
-      }
-      
-      const importedPublicKey = await importPublicKey(publicKeyPem);
-      
-      // Restore keys immediately
-      setPublicKey(importedPublicKey);
-      setPrivateKey(recoveredPrivateKey);
+      const keys = await recoverWithCode(code, axiosInstance);
+      setPublicKey(keys.publicKey);
+      setPrivateKey(keys.privateKey);
       setHasKeys(true);
       setEncryptionStatus('ready');
-      
-      // Close recovery modal and ask for new PIN
       setShowForgotPinModal(false);
       setRecoveryCodeInput('');
       setShowPinModal(true);
       setIsSettingPin(true);
       setPinInput('');
       setConfirmPin('');
-      
-      toast.success('Recovery successful! Please set a new PIN');
-    } catch (error) {
-      console.error('Recovery failed:', error);
-      setRecoveryError('Invalid recovery code or decryption failed');
+      showCartNotice({ name: 'Chat security' }, 'Recovery successful. Set a new PIN.');
+    } catch {
+      setRecoveryError('Invalid or used recovery code, or backup unavailable');
+    } finally {
+      recoveryBusyRef.current = false;
+      setRecoveryBusy(false);
     }
   };
   
@@ -1136,7 +1130,7 @@ const ChatPage = () => {
 
               <button
                 onClick={handlePinSubmit}
-                disabled={!pinInput || (isSettingPin && !confirmPin)}
+                disabled={encryptionStatus === 'initializing' || !pinInput || (isSettingPin && !confirmPin)}
                 className="w-full bg-[#434237] text-white py-3 rounded-lg font-medium hover:bg-[#5a594f] disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 {isSettingPin ? 'Set PIN' : 'Unlock'}
@@ -1305,7 +1299,7 @@ const ChatPage = () => {
 
               <button
                 onClick={handleRecoveryCodeSubmit}
-                disabled={!recoveryCodeInput}
+                disabled={!recoveryCodeInput || recoveryBusy}
                 className="w-full bg-[#434237] text-white py-3 rounded-lg font-medium hover:bg-[#5a594f] disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 Verify Recovery Code

@@ -486,71 +486,23 @@ export const createEnvelopeEncryption = async (privateKeyPem, pin, recoveryCodes
  * Fetches encrypted data from server
  */
 export const recoverWithCode = async (recoveryCode, axiosInstance) => {
-  try {
-    // Fetch encrypted keys and recovery wraps from server
-    console.log('🔍 Fetching encrypted keys from server...');
-    const response = await axiosInstance.get('/chat/encrypted-keys');
-    const data = response.data;
-    
-    console.log('📦 Server data received:', {
-      hasEncryptedPrivateKey: !!data.encryptedPrivateKey,
-      hasPrivateKeyIV: !!data.privateKeyIV,
-      hasRecoveryCodeWraps: !!data.recoveryCodeWraps,
-      recoveryCodeWrapsLength: data.recoveryCodeWraps?.length || 0
-    });
-    
-    if (!data.encryptedPrivateKey || !data.privateKeyIV) {
-      throw new Error('No encrypted private key found on server');
-    }
-    
-    if (!data.recoveryCodeWraps || data.recoveryCodeWraps.length === 0) {
-      throw new Error('No recovery code wraps found on server. Backend needs to store recoveryCodeWraps array.');
-    }
-    
-    // Hash the recovery code to match against stored hashes
-    console.log('🔍 Hashing recovery code...');
-    const inputCodeHash = await hashRecoveryCode(recoveryCode);
-    
-    // Find the wrap matching this recovery code hash
-    console.log('🔍 Looking for recovery code in wraps...');
-    const matchingWrap = data.recoveryCodeWraps.find(w => w.codeHash === inputCodeHash);
-    
-    if (!matchingWrap) {
-      console.error('❌ Recovery code not found. Server has', data.recoveryCodeWraps.length, 'wraps');
-      throw new Error('Invalid recovery code - not found in server database');
-    }
-    
-    console.log('✅ Found matching recovery code wrap');
-    console.log('📦 Wrap data:', { hasWrappedKey: !!matchingWrap.wrappedMasterKey, hasIV: !!matchingWrap.wrapIV });
-    
-    console.log('🔓 Unwrapping master key with recovery code...');
-    // Unwrap master key using recovery code
-    const masterKey = await unwrapMasterKey(
-      matchingWrap.wrappedMasterKey,
-      matchingWrap.wrapIV,
-      recoveryCode
-    );
-    
-    console.log('🔓 Decrypting private key with master key...');
-    // Decrypt private key using master key
-    const privateKeyPem = await decryptWithMasterKey(
-      data.encryptedPrivateKey,
-      data.privateKeyIV,
-      masterKey
-    );
-    
-    // Mark recovery code as used on server
-    await axiosInstance.post('/chat/use-recovery-code', {
-      recoveryCode: recoveryCode
-    });
-    
-    console.log('✅ Recovery successful');
-    
-    return privateKeyPem;
-  } catch (error) {
-    console.error('Recovery failed:', error);
-    throw new Error('Invalid recovery code or decryption failed');
+  const { data } = await axiosInstance.get('/chat/encrypted-keys');
+  const inputCodeHash = await hashRecoveryCode(recoveryCode);
+  const wrap = data.recoveryCodeWraps?.find(item => item.codeHash === inputCodeHash);
+  if (!wrap || !data.encryptedPrivateKey || !data.privateKeyIV || !data.publicKey) {
+    throw new Error('Recovery code or complete key backup not found');
   }
+
+  const masterKey = await unwrapMasterKey(wrap.wrappedMasterKey, wrap.wrapIV, recoveryCode);
+  const privateKeyPem = await decryptWithMasterKey(data.encryptedPrivateKey, data.privateKeyIV, masterKey);
+  const [publicKey, privateKey] = await Promise.all([
+    importPublicKey(data.publicKey),
+    importPrivateKey(privateKeyPem),
+  ]);
+
+  // Only consume a code after both original keys are ready to use.
+  await axiosInstance.post('/chat/use-recovery-code', { recoveryCode });
+  return { publicKey, privateKey };
 };
 
 /**

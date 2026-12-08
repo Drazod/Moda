@@ -73,15 +73,42 @@ test('both participants decrypt wrapped message keys; an outsider cannot',async(
  assert.equal(await crypto.decryptMessageWithAESKey(encrypted.encryptedContent,encrypted.iv,senderKey),'MODA two-sided test');
  await assert.rejects(crypto.decryptMessage(encrypted.encryptedAESKey,outsider.privateKey));
 });
-test('PIN backup and a one-use recovery code restore the same private key',async()=>{
- const key=await crypto.generateKeyPair(),pem=await crypto.exportPrivateKey(key.privateKey),codes=crypto.generateRecoveryCodes();
- assert.equal(codes.length,10);assert.equal(new Set(codes).size,10);
- const wrapped=await crypto.createEnvelopeEncryption(pem,'test-pin-only',codes);
- assert.equal(await crypto.decryptPrivateKeyWithPin(wrapped.encryptedPrivateKey,wrapped.privateKeyIV,wrapped.masterKeyWrappedByPin,wrapped.pinWrapIV,'test-pin-only'),pem);
- await assert.rejects(crypto.decryptPrivateKeyWithPin(wrapped.encryptedPrivateKey,wrapped.privateKeyIV,wrapped.masterKeyWrappedByPin,wrapped.pinWrapIV,'wrong-test-pin'));
- let used=false;
- const api={get:async()=>({data:{...wrapped,recoveryCodeWraps:used?[]:wrapped.recoveryCodeWraps.map(w=>({...w,codeHash:hash(w.code)}))}}),post:async()=>{if(used)throw Error('Already used');used=true;}};
- assert.equal(await crypto.recoverWithCode(codes[0],api),pem);await assert.rejects(crypto.recoverWithCode(codes[0],api));
+test('clean browser recovers old messages once and opens the same key with a new PIN', async () => {
+  const recipient = await crypto.generateKeyPair();
+  const sender = await crypto.generateKeyPair();
+  const publicKey = await crypto.exportPublicKey(recipient.publicKey);
+  const privateKey = await crypto.exportPrivateKey(recipient.privateKey);
+  const codes = crypto.generateRecoveryCodes();
+  assert.equal(codes.length, 10);
+  assert.equal(new Set(codes).size, 10);
+
+  const oldBackup = await crypto.createEnvelopeEncryption(privateKey, 'old-test-pin', codes);
+  const openBackup = (backup, pin) => crypto.decryptPrivateKeyWithPin(
+    backup.encryptedPrivateKey, backup.privateKeyIV, backup.masterKeyWrappedByPin, backup.pinWrapIV, pin
+  );
+  await assert.rejects(openBackup(oldBackup, 'wrong-test-pin'));
+  const oldMessage = await crypto.encryptMessageAES('Message from before PIN recovery', sender.publicKey, recipient.publicKey);
+  let used = false;
+  const api = {
+    get: async () => ({ data: {
+      ...oldBackup, publicKey,
+      recoveryCodeWraps: used ? [] : oldBackup.recoveryCodeWraps.map(wrap => ({ ...wrap, codeHash: hash(wrap.code) })),
+    } }),
+    post: async () => { assert.equal(used, false); used = true; },
+  };
+
+  const recovered = await crypto.recoverWithCode(codes[0], api);
+  assert.equal(await crypto.exportPublicKey(recovered.publicKey), publicKey);
+  await assert.rejects(crypto.recoverWithCode(codes[0], api));
+  assert.equal(await crypto.decryptMessageAES(
+    oldMessage.encryptedContent, oldMessage.iv, oldMessage.encryptedAESKey, recovered.privateKey
+  ), 'Message from before PIN recovery');
+
+  const newBackup = await crypto.createEnvelopeEncryption(
+    await crypto.exportPrivateKey(recovered.privateKey), 'new-test-pin', crypto.generateRecoveryCodes()
+  );
+  await assert.rejects(openBackup(newBackup, 'old-test-pin'));
+  assert.equal(await openBackup(newBackup, 'new-test-pin'), privateKey);
 });
 test('Chat key namespaces are isolated across accounts',()=>{const a=crypto.chatStorageKey('chat_pin_token'),db=crypto.getChatDbName();localStorage.setItem('auth_user',JSON.stringify({id:2}));assert.notEqual(crypto.chatStorageKey('chat_pin_token'),a);assert.notEqual(crypto.getChatDbName(),db);localStorage.removeItem('auth_user');assert.throws(()=>crypto.getChatDbName());});
 test('server rejects plaintext and raw sender AES keys before writing messages',async()=>{for(const body of [{conversationId:7,content:'plaintext'},{conversationId:7,isEncrypted:true,encryptedContent:'cipher',iv:'iv',encryptedAESKey:'wrapped',aesKey:'raw-key'}]){const r=response();await chat.sendMessage({user:{id:1},body},r);assert.equal(r.code,400);}assert.equal(state.messages.length,0);});
