@@ -11,7 +11,6 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { 
-  IoShareSocialOutline,
   IoImageOutline,
   IoPaperPlaneOutline,
   IoCreateOutline,
@@ -89,6 +88,7 @@ const ChatPage = () => {
   const [messages, setMessages] = useState([]);
   const [messageInput, setMessageInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showEncryptionInfo, setShowEncryptionInfo] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [typingUser, setTypingUser] = useState(null);
   
@@ -170,10 +170,13 @@ const ChatPage = () => {
 
   // Fetch messages when conversation changes
   useEffect(() => {
-    if (selectedConversation) {
-      setMessages([]); // Clear messages when switching conversations
-      fetchMessages(selectedConversation.id);
-      markAsRead(selectedConversation.id);
+    setMessages([]);
+  }, [selectedConversation?.id]);
+
+  useEffect(() => {
+    if (selectedConversation && hasKeys) {
+      void fetchMessages(selectedConversation.id);
+      void markAsRead(selectedConversation.id);
     }
   }, [selectedConversation?.id, hasKeys]);
 
@@ -775,7 +778,11 @@ const ChatPage = () => {
   };
 
   decryptRef.current=decryptIncomingMessage;
-  refetchRef.current=async()=>{await fetchConversations();if(selectedConversationRef.current)await fetchMessages(selectedConversationRef.current.id);};
+  refetchRef.current=async()=>{await fetchConversations();const conversationId = selectedConversationRef.current?.id;
+    if (conversationId && hasKeys) {
+      await fetchMessages(conversationId);
+      if (selectedConversationRef.current?.id === conversationId) await markAsRead(conversationId);
+    }};
 
   const updateConversationInList = (conversationId, lastMessage) => {
     setConversations(prev => {
@@ -785,9 +792,9 @@ const ChatPage = () => {
             ...conv,
             lastMessage,
             updatedAt: new Date().toISOString(),
-            unreadCount: selectedConversation?.id === conversationId 
-              ? 0 
-              : (conv.unreadCount || 0) + 1
+            unreadCount: selectedConversationRef.current?.id === conversationId
+              ? 0
+              : (conv.unreadCount || 0) + (lastMessage.senderId === user.id ? 0 : 1)
           };
         }
         return conv;
@@ -813,21 +820,6 @@ const ChatPage = () => {
       
       setSelectedConversation(transformedConversation);
       
-      // Set initial messages from the conversation response
-      if (conversation.messages && conversation.messages.length > 0) {
-        // Decrypt messages if needed
-        if (privateKey) {
-          const decryptedMessages = await Promise.all(
-            conversation.messages.map(msg => decryptIncomingMessage(msg))
-          );
-          setMessages(decryptedMessages);
-        } else {
-          setMessages(conversation.messages);
-        }
-      } else {
-        setMessages([]);
-      }
-      
       // Add to conversation list if not exists
       setConversations(prev => {
         const exists = prev.some(c => c.id === conversation.id);
@@ -852,29 +844,23 @@ const ChatPage = () => {
       if (before) params.before = before;
       const response = await axiosInstance.get(`/chat/messages/${conversationId}`, { params });
       
-      // Response format: { messages: [...] }
       const fetchedMessages = response.data.messages || [];
-      
-      // 🔐 Decrypt messages if they are encrypted
-      if (privateKey && fetchedMessages.length > 0) {
-        const decryptedMessages = await Promise.all(
-          fetchedMessages.map(msg => decryptIncomingMessage(msg))
-        );
-        
-        if (before) {
-          // Prepend older messages for pagination
-          setMessages(prev => [...decryptedMessages, ...prev]);
-        } else {
-          // Initial load
-          setMessages(decryptedMessages);
+      // Use the latest unlocked keys; merge by ID so a history refresh does not discard live messages.
+      const restored = await Promise.all(fetchedMessages.map(msg => decryptRef.current(msg)));
+      if (selectedConversationRef.current?.id !== conversationId) return;
+      setMessages(previous => {
+        const byId = new Map(restored.map(message => [message.id, message]));
+        for (const message of previous) {
+          if (message.conversationId !== conversationId) continue;
+          const saved = byId.get(message.id);
+          byId.set(message.id, saved ? {
+            ...saved,
+            content: saved.content || message.content,
+            isRead: saved.isRead || message.isRead,
+          } : message);
         }
-      } else {
-        if (before) {
-          setMessages(prev => [...fetchedMessages, ...prev]);
-        } else {
-          setMessages(fetchedMessages);
-        }
-      }
+        return [...byId.values()].sort((a, b) => a.id - b.id);
+      });
     } catch (error) {
       console.error('Error fetching messages:', error);
       toast.error('Failed to load messages');
@@ -1318,7 +1304,7 @@ const ChatPage = () => {
       {/* CONVERSATIONS SIDEBAR */}
       {/* ====================================================================== */}
       <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden p-2 min-[900px]:flex-row sm:gap-4 sm:p-4">
-        <div className="flex min-h-0 modattach-chat-list shrink-0 flex-col overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#faf5ea] min-[900px]:w-72">
+        <div className="flex min-h-0 modattach-chat-list shrink-0 flex-col overflow-hidden rounded-2xl border border-[#d9ccb3] bg-[#faf5ea] min-[900px]:w-[16.2rem]">
           {/* Sidebar Header */}
           <div className="p-4 ">
             <div className="flex items-center justify-between my-4">
@@ -1445,7 +1431,7 @@ const ChatPage = () => {
                     {encryptionStatus === 'ready' && (
                       <div className="flex items-center gap-1 text-xs text-green-500">
                         <IoShieldCheckmarkOutline className="text-sm" />
-                        <span>Encrypted text</span>
+                        <span>Encrypted Chat</span>
                       </div>
                     )}
                     {encryptionStatus === 'error' && (
@@ -1457,11 +1443,19 @@ const ChatPage = () => {
                   </div>
                 </div>
                 
-                <button className="p-2 hover:bg-gray-900 rounded-full transition">
+                <button type="button" aria-label="About Encrypted Chat" aria-expanded={showEncryptionInfo}
+                  onClick={() => setShowEncryptionInfo(open => !open)}
+                  className="rounded-full p-2 transition hover:bg-white hover:shadow-sm">
                   <IoInformationCircleOutline className="text-2xl" />
                 </button>
               </div>
 
+              {showEncryptionInfo && (
+                <div className="border-b border-[#d9ccb3] bg-[#eee3ce] p-3 text-xs leading-relaxed" role="region" aria-label="About Encrypted Chat">
+                  Standard text messages are encrypted on your device and opened with your Chat keys.
+                  Your PIN or a recovery code unlocks the backup. Images, product cards and their notes are not end-to-end encrypted.
+                </div>
+              )}
               {/* Messages Area */}
               <div className="flex-1 overflow-y-auto p-6">
                 {loading ? (
@@ -1484,26 +1478,22 @@ const ChatPage = () => {
                             </div>
                           )}
                           
-                          <div className={`max-w-xs`}>
+                          <div className="min-w-0 max-w-xs">
                             {msg.messageType==='IMAGE' && msg.imageUrl && <img src={msg.imageUrl} alt="Shared image" loading="lazy" className="max-w-full max-h-72 rounded-xl object-contain" />}
                             {!msg.productId && msg.messageType!=='IMAGE' && (
                               <div className={`rounded-3xl px-4 py-2 ${
                                 isOwn ? 'bg-[#434237] text-white' : 'bg-[#BFAF92]/50 text-black'
                               }`}>
-                                <p className="text-sm">{msg.content}</p>
-                                {/* 🔐 Encryption indicator */}
-                                {msg.isEncrypted && (
-                                  <div className="flex items-center gap-1 mt-1 text-xs opacity-70">
-                                    <IoShieldCheckmarkOutline className="text-xs" />
-                                    <span>Encrypted</span>
-                                  </div>
-                                )}
+                                {msg.messageType === 'PRODUCT' && <p className="mb-1 text-xs opacity-80">Product note</p>}
+                                <p className="break-words text-sm">{msg.content || (msg.isEncrypted ? 'Unlock Chat to read this message' : '')}</p>
+
                               </div>
                             )}
                             
                             {msg.productId && msg.product && (
-                              <div className="border border-gray-700 rounded-2xl p-3 bg-[#1a1a1a] cursor-pointer hover:bg-[#262626] transition"
-                                   onClick={() => navigate(`/product?id=${msg.product.id}`)}>
+                              <>
+                              <Link to={`/product?id=${msg.product.id}`} className="block rounded-xl border border-[#bfaf92] bg-[#e6dac4] p-3 text-[#434237] hover:bg-[#eee3ce]">
+                                <p className="mb-2 text-xs font-semibold">Shared product</p>
                                 <div className="flex gap-3">
                                   {msg.product.mainImg && (
                                     <img 
@@ -1514,13 +1504,13 @@ const ChatPage = () => {
                                   )}
                                   <div className="flex-1">
                                     <h4 className="font-semibold text-sm">{msg.product.name}</h4>
-                                    <p className="text-sm text-gray-400">{msg.product.price} VND</p>
+                                    <p className="text-sm text-[#686050]">{msg.product.price} VND</p>
                                   </div>
                                 </div>
-                                {msg.content && (
-                                  <p className="text-sm text-gray-300 mt-2">{msg.content}</p>
-                                )}
-                              </div>
+                                <span className="mt-2 block text-xs font-semibold underline">View product</span>
+                              </Link>
+                              {msg.content && <p className="mt-2 rounded-xl bg-[#eee3ce] p-2 text-sm break-words">{msg.content}</p>}
+                              </>
                             )}
                             
                             {/* Time and read status for last own message */}
@@ -1585,10 +1575,11 @@ const ChatPage = () => {
 
               {/* Message Input */}
               <div className="border-t border-[#d9ccb3] bg-[#faf5ea] p-3">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <input ref={chatImageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Choose Chat image" className="hidden" onChange={sendChatImage} />
-                  <button type="button" aria-label="Send image" title="Send image (media link)" disabled={uploadingImage || !selectedConversation} onClick={()=>chatImageInput.current?.click()} className="p-2 hover:bg-gray-900 rounded-full transition disabled:opacity-40">
-                    <IoImageOutline className="text-xl" />
+                  <button type="button" aria-label="Add image" title="Add image (not end-to-end encrypted)" disabled={uploadingImage || !selectedConversation} onClick={()=>chatImageInput.current?.click()} className="flex shrink-0 items-center gap-1 rounded-lg p-2 text-xs font-semibold transition hover:bg-white hover:shadow-sm disabled:opacity-40">
+                    <IoImageOutline className="text-lg" />
+                    <span>Add image</span>
                   </button>
                   
                   <input
@@ -1597,22 +1588,13 @@ const ChatPage = () => {
                     onChange={handleTyping}
                     onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && sendMessage()}
                     placeholder="Message..."
-                    className="min-w-0 flex-1 rounded-full border border-[#d9ccb3] bg-white px-4 py-2 text-sm focus:outline-[#8b795f]"
+                    className="min-w-[5rem] flex-1 rounded-full border border-[#d9ccb3] bg-white px-4 py-2 text-sm focus:outline-[#8b795f]"
                   />
                   
-                  {messageInput.trim() ? (
-                    <button
-                      onClick={sendMessage}
-                      disabled={sending}
-                      className="text-[#434237] font-semibold text-sm hover:text-[#5a594f] transition disabled:opacity-50"
-                    >
-                      Send
-                    </button>
-                  ) : (
-                    <button className="p-2 hover:bg-gray-900 rounded-full transition">
-                      <IoShareSocialOutline className="text-xl" />
-                    </button>
-                  )}
+                  <button type="button" onClick={sendMessage} disabled={sending || !messageInput.trim()}
+                    className="shrink-0 rounded-xl bg-[#434237] px-3 py-2 text-sm font-semibold text-white hover:bg-[#655b49] disabled:opacity-40">
+                    Send
+                  </button>
                 </div>
               </div>
             </>

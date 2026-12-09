@@ -488,10 +488,13 @@ export const shareProduct = async (req: Request, res: Response) => {
   const { conversationId, productId, message: customMessage } = req.body;
   
   if (!req.user) return res.status(401).json({ message: "User not authenticated" });
-  if (!conversationId || !productId) {
+  if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || !Number.isSafeInteger(productId) || productId <= 0) {
     return res.status(400).json({ message: "conversationId and productId are required" });
   }
   
+  const note = typeof customMessage === 'string' ? customMessage.trim() : '';
+  if (note.length > 500) return res.status(400).json({ message: "Product note is limited to 500 characters" });
+
   try {
     // Verify product exists
     const product = await prisma.clothes.findUnique({
@@ -516,17 +519,7 @@ export const shareProduct = async (req: Request, res: Response) => {
       return res.status(403).json({ message: "Not authorized" });
     }
     
-    // Create message with product (encode to binary)
-    const message = await prisma.message.create({
-      data: {
-        conversationId,
-        senderId: req.user.id,
-        content: stringToBinary(customMessage || `Check out this product: ${product.name}`),
-        messageType: 'PRODUCT',
-        productId,
-        isEncrypted: false // Product shares are never encrypted
-      },
-      include: {
+    const include = {
         sender: {
           select: { 
             id: true, 
@@ -547,38 +540,33 @@ export const shareProduct = async (req: Request, res: Response) => {
             }
           }
         }
-      }
+      };
+    // Legacy shares stored the note on the card; new shares save both records atomically before emitting events.
+    const [card, noteMessage] = await prisma.$transaction(async tx => {
+      const shared = { conversationId, senderId: req.user!.id, messageType: 'PRODUCT' as const, isEncrypted: false };
+      const card = await tx.message.create({
+        data: { ...shared, productId },
+        include,
+      });
+      const noteMessage = note ? await tx.message.create({
+        data: { ...shared, content: stringToBinary(note) },
+        include,
+      }) : null;
+      await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+      return [card, noteMessage] as const;
     });
-    
-    // Update conversation timestamp
-    await prisma.conversation.update({
-      where: { id: conversationId },
-      data: { updatedAt: new Date() }
-    });
-    
-    // Emit socket event to both users in the conversation
+
     const receiverId = conversation.user1Id === req.user.id ? conversation.user2Id : conversation.user1Id;
-    
-    // Decode binary content for transmission
-    const messageData = {
+    const messages = (noteMessage ? [card, noteMessage] : [card]).map(message => ({
       ...message,
       content: message.content ? binaryToString(message.content) : null,
-      isEncrypted: false
-    };
-    
-    // Emit to receiver
-    io.to(String(receiverId)).emit('new-message', {
-      conversationId,
-      message: messageData
-    });
-    
-    // Emit to sender (for their other devices/tabs)
-    io.to(String(req.user.id)).emit('new-message', {
-      conversationId,
-      message: messageData
-    });
-    
-    res.status(201).json({ message: "Product shared", data: messageData });
+    }));
+    for (const message of messages) {
+      io.to(String(receiverId)).to(String(req.user.id)).emit('new-message', { conversationId, message });
+    }
+    const [messageData] = messages;
+
+    res.status(201).json({ message: "Product shared", data: messageData, messages });
   } catch (error) {
     console.error("Error sharing product:", error);
     res.status(500).json({ message: "Internal server error" });
