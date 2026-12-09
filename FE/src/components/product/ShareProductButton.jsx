@@ -1,267 +1,120 @@
-import React, { useState, useEffect } from 'react';
-import { IoShareSocialOutline, IoClose, IoSearchOutline, IoChevronForward } from 'react-icons/io5';
-
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { IoShareSocialOutline, IoClose } from 'react-icons/io5';
 import axiosInstance from '../../configs/axiosInstance';
-import toast from 'react-hot-toast';
+import { showCartNotice } from '../../context/CartContext';
 
-const ShareProductButton = ({ product }) => {
-  const [showModal, setShowModal] = useState(false);
+const actionStyle = 'rounded-xl bg-[#434237] px-4 py-2.5 font-semibold text-white hover:bg-[#655b49] disabled:opacity-50';
+
+export default function ShareProductButton({ product }) {
+  const [open, setOpen] = useState(false);
+  const [destination, setDestination] = useState('friends');
   const [friends, setFriends] = useState([]);
-  const [conversations, setConversations] = useState([]);
-  const [selectedConvs, setSelectedConvs] = useState([]);
+  const [friendId, setFriendId] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (showModal) {
-      fetchFriendsAndConversations();
-    }
-  }, [showModal]);
+    if (!open) return;
+    const controller = new AbortController();
+    axiosInstance.get('/friendship/friends', { signal: controller.signal })
+      .then(({ data }) => setFriends(data.friends || []))
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Could not load your friends.');
+      });
+    return () => controller.abort();
+  }, [open]);
 
-  const fetchFriendsAndConversations = async () => {
-    try {
-      const [friendsRes, convsRes] = await Promise.all([
-        axiosInstance.get('/friendship/friends'),
-        axiosInstance.get('/chat/conversations')
-      ]);
-      setFriends(friendsRes.data || []);
-      setConversations(convsRes.data.conversations || []);
-    } catch (error) {
-      console.error('Error fetching data:', error);
-    }
-  };
-
-  const toggleConversation = (convId) => {
-    setSelectedConvs(prev => 
-      prev.includes(convId) 
-        ? prev.filter(id => id !== convId)
-        : [...prev, convId]
-    );
-  };
-
-  const shareProduct = async () => {
-    if (selectedConvs.length === 0) {
-      toast.error('Please select at least one friend to share with');
-      return;
-    }
-
+  const submit = async event => {
+    event.preventDefault();
+    if (loading || (destination === 'friends' && !friendId)) return;
     setLoading(true);
+    setError('');
     try {
-      await Promise.all(
-        selectedConvs.map(convId =>
-          axiosInstance.post('/chat/share-product', {
-            conversationId: convId,
-            productId: product.id,
-            message: message || `Check out this ${product.name}!`
-          })
-        )
-      );
-
-      toast.success(`Product shared with ${selectedConvs.length} friend${selectedConvs.length > 1 ? 's' : ''}!`);
-      setShowModal(false);
+      if (destination === 'feed') {
+        await axiosInstance.post('/posts', { productId: product.id, caption: message.trim() });
+        window.dispatchEvent(new Event('style-feed-refresh'));
+      } else {
+        const { data } = await axiosInstance.post('/chat/conversation', { friendId: Number(friendId) });
+        await axiosInstance.post('/chat/share-product', {
+          conversationId: data.conversation.id, productId: product.id, message: message.trim(),
+        });
+      }
+      showCartNotice({ name: 'Share', img: product.mainImg?.url },
+        destination === 'feed' ? 'Shared to your Feed' : 'Sent to your friend');
+      setOpen(false);
       setMessage('');
-      setSelectedConvs([]);
-      setSearchQuery('');
-    } catch (error) {
-      toast.error('Failed to share product');
+      setFriendId('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not share this product. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredConversations = conversations.filter(conv =>
-    conv.otherUser?.name?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
   return (
     <>
-      <button
-        onClick={() => setShowModal(true)}
-        className="p-3 border border-[#434237] text-[#434237] rounded-lg hover:bg-[#434237] hover:text-white transition"
-        title="Share with Friends"
-      >
+      <button type="button" onClick={() => { setError(''); setOpen(true); }}
+        className="rounded-lg border border-[#434237] p-3 text-[#434237] transition hover:bg-[#434237] hover:text-white"
+        aria-label="Share product" title="Share product">
         <IoShareSocialOutline className="text-xl" />
       </button>
-
-      {/* Share Modal - Facebook Style */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-          <div className="bg-[#2c2c2c] rounded-xl max-w-md w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
-            {/* Header */}
-            <div className="p-4 border-b border-gray-700 flex items-center justify-between">
-              <h3 className="text-xl font-bold text-white">Share</h3>
-              <button
-                onClick={() => setShowModal(false)}
-                className="p-2 hover:bg-gray-700 rounded-full transition"
-              >
-                <IoClose className="text-2xl text-gray-300" />
-              </button>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#29251e]/55 p-2 backdrop-blur-sm sm:p-4"
+          onClick={() => { if (!loading) setOpen(false); }}>
+          <form onSubmit={submit} onClick={event => event.stopPropagation()}
+            onKeyDown={event => { if (event.key === 'Escape' && !loading) setOpen(false); }}
+            role="dialog" aria-modal="true" aria-label="Share product"
+            className="max-h-[90dvh] w-full max-w-[33.6rem] space-y-4 text-[1.2rem] overflow-y-auto rounded-2xl border border-[#d9ccb3] bg-[#f5f1e8] p-4 font-Jsans text-[#434237] shadow-2xl sm:p-7">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-2xl font-semibold">Share</h2>
+              <button type="button" aria-label="Close share" disabled={loading} onClick={() => setOpen(false)}
+                className="rounded-full p-2 hover:bg-[#fffaf1]"><IoClose size={20} /></button>
             </div>
-
-            {/* User Info & Post Input */}
-            <div className="p-4 border-b border-gray-700">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center">
-                  <span className="text-white font-semibold">You</span>
-                </div>
-                <div>
-                  <p className="text-white font-medium text-sm">Your Feed</p>
-                  <button className="flex items-center gap-1 text-xs text-gray-400">
-                    <span className="bg-gray-700 px-2 py-0.5 rounded flex items-center gap-1">
-                      🔒 Only Me
-                    </span>
-                  </button>
-                </div>
-              </div>
-              
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Say something about this..."
-                rows={3}
-                className="w-full bg-transparent text-white placeholder-gray-500 focus:outline-none resize-none text-sm"
-              />
-            </div>
-
-            {/* Product Preview */}
-            <div className="px-4 py-3 border-b border-gray-700">
-              <div className="flex gap-3 items-center bg-gray-800/50 p-3 rounded-lg">
-                {product.mainImg && (
-                  <img 
-                    src={product.mainImg.url} 
-                    alt={product.name}
-                    className="w-16 h-16 object-cover rounded"
-                  />
-                )}
-                <div className="flex-1 min-w-0">
-                  <h4 className="font-semibold text-white text-sm truncate">{product.name}</h4>
-                  <p className="text-xs text-gray-400">{product.price} VND</p>
-                </div>
+            <div className="flex items-center gap-3 rounded-xl border border-[#d9ccb3] bg-[#fffaf1] p-3">
+              {product.mainImg?.url && <img src={product.mainImg.url} alt="" className="h-[4.2rem] w-[4.2rem] rounded-lg object-contain" />}
+              <div className="min-w-0">
+                <p className="break-words font-semibold">{product.name}</p>
+                <p className="text-[1.05rem]">{Number(product.price).toLocaleString('vi-VN')} VND</p>
               </div>
             </div>
-
-            {/* Send via Messenger Section */}
-            <div className="p-4 bg-[#242424]">
-              <div className="flex items-center gap-2 mb-3">
-                
-                <h4 className="text-white font-semibold">Send via Messenger</h4>
-              </div>
-
-              {/* Search */}
-              <div className="relative mb-3">
-                <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search"
-                  className="w-full bg-gray-700 text-white placeholder-gray-400 pl-10 pr-4 py-2 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* Friend List */}
-              <div className="max-h-64 overflow-y-auto space-y-1 custom-scrollbar">
-                {filteredConversations.length > 0 ? (
-                  filteredConversations.map((conv) => {
-                    const isSelected = selectedConvs.includes(conv.id);
-                    const friend = conv.otherUser;
-                    
-                    return (
-                      <div
-                        key={conv.id}
-                        onClick={() => toggleConversation(conv.id)}
-                        className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition ${
-                          isSelected ? 'bg-blue-600/20' : 'hover:bg-gray-700'
-                        }`}
-                      >
-                        <div className="relative">
-                          <div className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-purple-400 to-pink-600 p-0.5">
-                            <div className="w-full h-full rounded-full bg-gray-700 flex items-center justify-center">
-                              {friend?.avatar?.url ? (
-                                <img 
-                                  src={friend.avatar.url} 
-                                  alt={friend.name}
-                                  className="w-full h-full object-cover rounded-full"
-                                />
-                              ) : (
-                                <span className="text-white font-semibold text-sm">
-                                  {friend?.name?.charAt(0).toUpperCase()}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white font-medium text-sm truncate">{friend?.name}</p>
-                        </div>
-
-                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
-                          isSelected 
-                            ? 'bg-blue-500 border-blue-500' 
-                            : 'border-gray-500'
-                        }`}>
-                          {isSelected && (
-                            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="text-gray-400 text-sm text-center py-8">
-                    {searchQuery ? 'No friends found' : 'No conversations yet'}
-                  </p>
-                )}
-              </div>
+            <div className="flex gap-2" aria-label="Share destination">
+              {['feed', 'friends'].map(option => (
+                <button key={option} type="button" disabled={loading} aria-pressed={destination === option}
+                  onClick={() => { setDestination(option); setError(''); }}
+                  className={`flex-1 rounded-xl border border-[#bfaf92] px-4 py-2 font-semibold ${destination === option ? (option === 'friends' ? 'bg-[#e6dac4] text-[#434237]' : 'bg-[#434237] text-white') : 'bg-[#fffaf1]'}`}>
+                  {option === 'feed' ? 'Feed' : 'Friends'}
+                </button>
+              ))}
             </div>
-
-            {/* Footer Button */}
-            <div className="p-4">
-              <button
-                onClick={shareProduct}
-                disabled={selectedConvs.length === 0 || loading}
-                className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  'Sharing...'
-                ) : (
-                  <>
-                    Share Now
-                    {selectedConvs.length > 0 && (
-                      <span className="bg-blue-700 px-2 py-0.5 rounded-full text-xs">
-                        {selectedConvs.length}
-                      </span>
-                    )}
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <style jsx>{`
-            .custom-scrollbar::-webkit-scrollbar {
-              width: 8px;
-            }
-            .custom-scrollbar::-webkit-scrollbar-track {
-              background: #1f1f1f;
-              border-radius: 10px;
-            }
-            .custom-scrollbar::-webkit-scrollbar-thumb {
-              background: #555;
-              border-radius: 10px;
-            }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-              background: #666;
-            }
-          `}</style>
-        </div>
-      )}
+            {destination === 'feed' ? (
+              <div>
+                <h3 className="font-semibold">Share to your feed</h3>
+                <p className="text-[1.05rem]">Audience: <strong>Friends</strong></p>
+              </div>
+            ) : (
+              <label className="block font-semibold">
+                Message to friends
+                <select value={friendId} onChange={event => setFriendId(event.target.value)}
+                  className="mt-2 block w-full rounded-xl border border-[#d9ccb3] bg-[#fffaf1] p-2">
+                  <option value="">Choose a friend</option>
+                  {friends.map(friend => <option key={friend.id} value={friend.id}>{friend.name}</option>)}
+                </select>
+                <span className="mt-1 block text-[0.9rem] font-normal">Product cards and their notes are not end-to-end encrypted.</span>
+              </label>
+            )}
+            <label className="block text-[1.05rem]">
+              Add a note (optional)
+              <textarea value={message} onChange={event => setMessage(event.target.value)} maxLength={500}
+                className="mt-2 block h-24 w-full resize-none overflow-y-auto rounded-xl border border-[#d9ccb3] bg-[#fffaf1] p-2" />
+            </label>
+            {error && <p role="alert" className="text-[1.05rem] text-red-800">{error}</p>}
+            <button type="submit" disabled={loading || (destination === 'friends' && !friendId)} className={`w-full ${actionStyle}`}>
+              {loading ? 'Sharing…' : destination === 'feed' ? 'Share now!' : 'Send'}
+            </button>
+          </form>
+        </div>, document.body)}
     </>
   );
-};
-
-export default ShareProductButton;
+}

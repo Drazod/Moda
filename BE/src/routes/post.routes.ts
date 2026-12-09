@@ -14,12 +14,42 @@ import {
 } from '../controllers/post.controller';
 import authMiddleware from '../middlewares/authentication';
 import multer from 'multer';
+import { prisma } from '..';
 
 const upload = multer({
   storage: multer.memoryStorage(),
 });
 
 const postRoute: Router = Router();
+
+// Posts belong to the author's circle. Apply the same rule to direct URLs and interactions.
+
+const requirePostAudience: import('express').RequestHandler = async (req, res, next) => {
+  const viewerId = req.user?.id;
+  const id = Number(req.params.postId ?? req.params.userId);
+  if (!viewerId || !Number.isSafeInteger(id) || id <= 0) {
+    res.sendStatus(404);
+    return;
+  }
+  try {
+    const ownerId = req.params.postId
+      ? (await prisma.post.findUnique({ where: { id }, select: { userId: true } }))?.userId
+      : id;
+    if (ownerId === viewerId || (ownerId && await prisma.friendship.findFirst({
+      where: { status: 'ACCEPTED', OR: [
+        { requesterId: viewerId, addresseeId: ownerId },
+        { requesterId: ownerId, addresseeId: viewerId },
+      ] },
+      select: { id: true },
+    }))) {
+      next();
+      return;
+    }
+    res.sendStatus(404);
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * @swagger
@@ -115,7 +145,7 @@ postRoute.get('/feed', authMiddleware, getFeedPosts);
  *       200:
  *         description: List of user's posts with pagination
  */
-postRoute.get('/user/:userId', getUserPosts);
+postRoute.get('/user/:userId', authMiddleware, requirePostAudience, getUserPosts);
 
 /**
  * @swagger
@@ -136,7 +166,7 @@ postRoute.get('/user/:userId', getUserPosts);
  *       404:
  *         description: Post not found
  */
-postRoute.get('/:postId', getPost);
+postRoute.get('/:postId', authMiddleware, requirePostAudience, getPost);
 
 /**
  * @swagger
@@ -186,7 +216,7 @@ postRoute.delete('/:postId', authMiddleware, deletePost);
  *       404:
  *         description: Post not found
  */
-postRoute.post('/:postId/like', authMiddleware, likePost);
+postRoute.post('/:postId/like', authMiddleware, requirePostAudience, likePost);
 
 /**
  * @swagger
@@ -209,7 +239,7 @@ postRoute.post('/:postId/like', authMiddleware, likePost);
  *       400:
  *         description: Post not liked yet
  */
-postRoute.delete('/:postId/like', authMiddleware, unlikePost);
+postRoute.delete('/:postId/like', authMiddleware, requirePostAudience, unlikePost);
 
 /**
  * @swagger
@@ -240,7 +270,7 @@ postRoute.delete('/:postId/like', authMiddleware, unlikePost);
  *       200:
  *         description: List of users who liked the post
  */
-postRoute.get('/:postId/likes', getPostLikes);
+postRoute.get('/:postId/likes', authMiddleware, requirePostAudience, getPostLikes);
 
 /**
  * @swagger
@@ -280,7 +310,7 @@ postRoute.get('/:postId/likes', getPostLikes);
  *       404:
  *         description: Post not found
  */
-postRoute.post('/:postId/comments', authMiddleware, addComment);
+postRoute.post('/:postId/comments', authMiddleware, requirePostAudience, addComment);
 
 /**
  * @swagger
@@ -311,7 +341,7 @@ postRoute.post('/:postId/comments', authMiddleware, addComment);
  *       200:
  *         description: List of comments with pagination
  */
-postRoute.get('/:postId/comments', getPostComments);
+postRoute.get('/:postId/comments', authMiddleware, requirePostAudience, getPostComments);
 
 /**
  * @swagger
@@ -342,6 +372,6 @@ postRoute.get('/:postId/comments', getPostComments);
  *       404:
  *         description: Comment not found
  */
-postRoute.delete('/:postId/comments/:commentId', authMiddleware, deleteComment);
+postRoute.delete('/:postId/comments/:commentId', authMiddleware, requirePostAudience, deleteComment);
 
 export default postRoute;

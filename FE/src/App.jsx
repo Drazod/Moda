@@ -69,7 +69,9 @@ const App = () => {
 
     const socket = io(SOCKET_URL, { auth: { token }, transports: ['websocket'] });
     const refresh = () => window.dispatchEvent(new Event('friendship-refresh'));
-    socket.on('connect', refresh);
+    const refreshFeed = () => window.dispatchEvent(new Event('style-feed-refresh'));
+    socket.on('connect', () => { refresh(); refreshFeed(); });
+    socket.on('new-post', refreshFeed);
     socket.on('friendship-changed', message => {
       showCartNotice({ name: 'Friends' }, message);
       refresh();

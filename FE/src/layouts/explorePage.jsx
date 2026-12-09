@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import SideNav from '../components/SideNav';
 import CartModal from './cart';
 import { showCartNotice } from '../context/CartContext';
@@ -28,6 +28,8 @@ const ExplorePage = () => {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [scope, setScope] = useState('friends');
+  const [feedRevision, setFeedRevision] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState(null);
@@ -47,8 +49,19 @@ const ExplorePage = () => {
   const lastPostRef = useRef();
 
   useEffect(() => {
-    fetchPosts();
-  }, [page]);
+    const refresh = () => {
+      setPage(1);
+      setFeedRevision(value => value + 1);
+    };
+    window.addEventListener('style-feed-refresh', refresh);
+    return () => window.removeEventListener('style-feed-refresh', refresh);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchPosts(controller.signal);
+    return () => controller.abort();
+  }, [page, scope, feedRevision]);
 
   useEffect(() => {
     // Intersection Observer for infinite scroll
@@ -74,13 +87,14 @@ const ExplorePage = () => {
     };
   }, [hasMore, loading]);
 
-  const fetchPosts = async () => {
+  const fetchPosts = async signal => {
     setLoading(true);
     try {
       const response = await axiosInstance.get('/posts/feed', {
-        params: { page, limit: 20 }
+        params: { page, limit: 20, scope }, signal
       });
       
+      if (signal.aborted) return;
       const newPosts = response.data.posts || [];
       
       if (page === 1) {
@@ -91,10 +105,11 @@ const ExplorePage = () => {
       
       setHasMore(newPosts.length === 20);
     } catch (error) {
+      if (signal.aborted) return;
       console.error('Error fetching posts:', error);
       toast.error('Failed to load posts');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
@@ -280,16 +295,15 @@ const ExplorePage = () => {
         formData.append('images', file);
       });
 
-      const response = await axiosInstance.post('/posts', formData, {
+      await axiosInstance.post('/posts', formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }
       });
 
-      const createdPost = response.data.post || response.data;
-      
-      // Add new post to the beginning of the list
-      setPosts(prev => [createdPost, ...prev]);
+      setScope('mine');
+      setPage(1);
+      setFeedRevision(value => value + 1);
       
       // Clean up object URLs
       uploadedImages.forEach(url => URL.revokeObjectURL(url));
@@ -319,6 +333,11 @@ const ExplorePage = () => {
     setImageFiles([]);
   };
 
+  const productLink = selectedPost?.caption?.match(/(?:^|\n)(\/product\?id=[1-9]\d*)$/)?.[1];
+  const postCaption = productLink
+    ? selectedPost.caption.slice(0, -productLink.length).trim()
+    : selectedPost?.caption;
+
   return (
     <div className="flex h-screen bg-[#F5F1E8] font-Jsans text-[#434237]">
       <SideNav onCartOpen={() => setCartOpen(true)} />
@@ -327,6 +346,21 @@ const ExplorePage = () => {
         <div className="mx-auto max-w-6xl rounded-2xl border border-[#D9CCB3] bg-[#FAF5EA] p-3 sm:p-6">
           <h1 className="mb-5 text-2xl font-semibold">Style Feed</h1>
 
+          <div className="mb-5 flex flex-wrap gap-2" aria-label="Feed source">
+            {[['friends', 'Friends feed'], ['mine', 'My feed']].map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={scope === value}
+                onClick={() => {
+                  if (scope === value) return;
+                  setPosts([]);
+                  setLoading(true);
+                  setPage(1);
+                  setScope(value);
+                }}
+                className={`rounded-xl border border-[#d9ccb3] px-4 py-2 text-sm font-semibold ${scope === value ? 'bg-[#434237] text-white' : 'bg-[#fffaf1]'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
           {/* Grid Layout */}
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 sm:gap-3">
             {posts.map((post, index) => {
@@ -586,10 +620,11 @@ const ExplorePage = () => {
                   )}
                 </div>
                 <div className="min-w-0 flex-1 break-words">
-                  <h3 className="font-semibold">{selectedPost.user?.name}</h3>
-                  {selectedPost.location && (
-                    <p className="text-[0.9rem] text-gray-600">{selectedPost.location}</p>
-                  )}
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <h3 className="font-semibold">{selectedPost.user?.name}</h3>
+                    <time dateTime={selectedPost.createdAt} className="text-[0.9rem] text-gray-600">{formatTime(selectedPost.createdAt)}</time>
+                    {selectedPost.location && <span className="text-[0.9rem] text-gray-600">· {selectedPost.location}</span>}
+                  </div>
                 </div>
                 <button type="button" onClick={closeModal} aria-label="Close post"
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#434237] text-xl text-white shadow hover:bg-[#5a594f]">
@@ -599,30 +634,14 @@ const ExplorePage = () => {
 
               {/* Caption & Comments */}
               <div className="max-h-48 flex-1 space-y-4 overflow-y-auto break-words p-4 md:max-h-64">
-                {/* Caption */}
-                {selectedPost.caption && (
-                  <div className="flex gap-3">
-                    <div className="w-8 h-8 rounded-full bg-gray-300 flex items-center justify-center flex-shrink-0">
-                      {selectedPost.user?.avatar?.url ? (
-                        <img
-                          src={selectedPost.user.avatar.url}
-                          alt={selectedPost.user.name}
-                          className="w-full h-full rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-xs font-semibold">{selectedPost.user?.name?.charAt(0).toUpperCase()}</span>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p >
-                        <span className="font-semibold mr-2">{selectedPost.user?.name}</span>
-                        {selectedPost.caption}
-                      </p>
-                      <p className="text-[0.9rem] text-gray-600 mt-1">{formatTime(selectedPost.createdAt)}</p>
-                    </div>
+                {(postCaption || productLink) && (
+                  <div>
+                    {postCaption && <p className="whitespace-pre-wrap">{postCaption}</p>}
+                    {productLink && <Link to={productLink} className="mt-1 block font-semibold underline">View product</Link>}
                   </div>
                 )}
 
+                <div className="border-t border-[#d9ccb3] pt-3 text-sm font-semibold">Comments</div>
                 {/* Comments */}
                 {comments.map((comment) => (
                   <div key={comment.id} className="flex gap-3">
@@ -638,11 +657,11 @@ const ExplorePage = () => {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p >
-                        <span className="font-semibold mr-2">{comment.user?.name}</span>
-                        {comment.content}
-                      </p>
-                      <p className="text-[0.9rem] text-gray-600 mt-1">{formatTime(comment.createdAt)}</p>
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-semibold">{comment.user?.name}</span>
+                        <time dateTime={comment.createdAt} className="text-[0.9rem] text-gray-600">{formatTime(comment.createdAt)}</time>
+                      </div>
+                      <p className="mt-1 whitespace-pre-wrap">{comment.content}</p>
                     </div>
                   </div>
                 ))}
@@ -673,7 +692,6 @@ const ExplorePage = () => {
 
                 <div className="px-3 pb-2">
                   <p className="font-semibold">{selectedPost.likesCount || 0} likes</p>
-                  <p className="text-[0.9rem] text-gray-600 mt-1">{formatTime(selectedPost.createdAt)}</p>
                 </div>
 
                 {/* Comment Input */}

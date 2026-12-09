@@ -10,34 +10,46 @@ import { uploadToFirebase } from '../services/upload.services';
  * Files: images[] (up to 10 images)
  */
 export const createPost = async (req: Request, res: Response) => {
-  const { caption, location } = req.body;
+  const { caption, location, productId } = req.body;
   
   if (!req.user) return res.status(401).json({ message: "User not authenticated" });
   
-  const files = req.files as { images?: Express.Multer.File[] };
+  const images = (req.files as { images?: Express.Multer.File[] } | undefined)?.images ?? [];
+  const sharingProduct = productId !== undefined;
+  if (sharingProduct && (!Number.isSafeInteger(productId) || productId <= 0 || images.length)) {
+    return res.status(400).json({ message: "Choose a valid catalog product" });
+  }
   
-  if (!files || !files.images || files.images.length === 0) {
+  if (!sharingProduct && images.length === 0) {
     return res.status(400).json({ message: "At least one image is required" });
   }
 
-  if (files.images.length > 10) {
+  if (images.length > 10) {
     return res.status(400).json({ message: "Maximum 10 images allowed per post" });
   }
   
   try {
-    // Upload all images to Firebase
-    const uploadedImages = await Promise.all(
-      files.images.map(async (file, index) => {
-        const imageName = Date.now() + "_" + index + "_" + file.originalname;
-        const imageUrl = await uploadToFirebase({ ...file, originalname: imageName });
-        return { imageUrl, order: index };
-      })
-    );
+    // Product posts reuse the catalog image; neither upload nor checkout is required.
+    const product = sharingProduct ? await prisma.clothes.findUnique({
+      where: { id: productId },
+      select: { id: true, name: true, mainImg: { select: { url: true } } },
+    }) : null;
+    if (sharingProduct && (!product?.mainImg?.url || product.mainImg.url.length > 512)) {
+      return res.status(404).json({ message: "Catalog product image unavailable" });
+    }
+    const uploadedImages = product?.mainImg
+      ? [{ imageUrl: product.mainImg.url, order: 0 }]
+      : await Promise.all(images.map(async (file, index) => ({
+          imageUrl: await uploadToFirebase({ ...file, originalname: Date.now() + "_" + index + "_" + file.originalname }),
+          order: index,
+        })));
+    const note = typeof caption === 'string' ? caption.trim() : '';
+    const postCaption = product ? [note || product.name, `/product?id=${product.id}`].join('\n') : note;
 
     const post = await prisma.post.create({
       data: {
         userId: req.user.id,
-        caption: caption || null,
+        caption: postCaption || null,
         location: location || null,
         images: {
           create: uploadedImages
@@ -135,7 +147,8 @@ export const getFeedPosts = async (req: Request, res: Response) => {
     );
 
     // Include own posts and friends' posts
-    const userIds = [req.user.id, ...friendIds];
+    const userIds = req.query.scope === 'mine' ? [req.user.id]
+      : req.query.scope === 'friends' ? friendIds : [req.user.id, ...friendIds];
 
     const [posts, total] = await Promise.all([
       prisma.post.findMany({
