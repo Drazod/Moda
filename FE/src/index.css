@@ -434,7 +434,7 @@ input:-webkit-autofill:focus {
 
 .modattach-intro { container-type: inline-size; }
 .modattach-intro-title {
-  font-size: clamp(1rem, 11cqi, 4.5rem);
+  font-size: clamp(1rem, 13cqi, 6.5rem);
   overflow-wrap: anywhere;
 }
 .modattach-stitch-dots {
