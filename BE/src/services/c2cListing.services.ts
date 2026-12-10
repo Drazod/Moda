@@ -1,72 +1,9 @@
-import { PrismaClient, ClothesCondition, ListingStatus } from '@prisma/client';
-import { addToInventory } from './inventory.services';
+import { Prisma, PrismaClient, ClothesCondition, ListingStatus } from '@prisma/client';
+import { expireUnpaidTrades } from './c2cEscrow.services';
 
 const prisma = new PrismaClient();
 
 export const c2cListingService = {
-  /**
-   * Create a new C2C listing
-   * VALIDATION: Ensures clothesId exists in store catalog and sizeId belongs to that clothesId
-   */
-  async createListing(data: {
-    sellerId: number;
-    clothesId: number;
-    sizeId?: number;
-    condition: ClothesCondition;
-    description: string;
-    price: number;
-    images?: string[];
-  }) {
-    // Step 1: Validate clothesId exists in store catalog
-    const clothes = await prisma.clothes.findUnique({
-      where: { id: data.clothesId },
-      include: { sizes: true }
-    });
-
-    if (!clothes) {
-      throw new Error(`Invalid clothesId: ${data.clothesId}. Only store clothing can be listed.`);
-    }
-
-    // Step 2: Validate sizeId belongs to this clothesId
-    if (data.sizeId) {
-      const validSize = clothes.sizes.find(size => size.id === data.sizeId);
-      if (!validSize) {
-        throw new Error(
-          `Invalid sizeId: ${data.sizeId}. This size does not belong to clothing ${data.clothesId}.`
-        );
-      }
-    }
-
-    // Step 3: Create listing with images
-    const listing = await prisma.c2CListing.create({
-      data: {
-        sellerId: data.sellerId,
-        clothesId: data.clothesId,
-        sizeId: data.sizeId,
-        condition: data.condition,
-        description: data.description,
-        price: data.price,
-        status: ListingStatus.ACTIVE,
-        images: data.images
-          ? {
-              create: data.images.map((url, index) => ({
-                imageUrl: url,
-                order: index
-              }))
-            }
-          : undefined
-      },
-      include: {
-        seller: { select: { id: true, email: true } },
-        clothes: true,
-        size: true,
-        images: { orderBy: { order: 'asc' } }
-      }
-    });
-
-    return listing;
-  },
-
   /**
    * Get listing details
    */
@@ -78,6 +15,7 @@ export const c2cListingService = {
           select: {
             id: true,
             name: true,
+            createdAt: true,
             c2cReputation: true
           }
         },
@@ -108,6 +46,8 @@ export const c2cListingService = {
    * Search listings with filters
    */
   async searchListings(filters: {
+    search?: string;
+    sortBy?: string;
     typeId?: number;
     sizeId?: number;
     condition?: ClothesCondition;
@@ -122,10 +62,21 @@ export const c2cListingService = {
     const limit = filters.limit || 20;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    await expireUnpaidTrades();
+    const where: Prisma.C2CListingWhereInput = { pointsPrice: true };
+
+    const search = filters.search?.trim();
+    if (search) where.OR = [{ clothes: { name: { contains: search } } }, { description: { contains: search } }];
+    const ordering: Record<string, Prisma.C2CListingOrderByWithRelationInput> = {
+      newest: { createdAt: 'desc' },
+      oldest: { createdAt: 'asc' },
+      price_low: { price: 'asc' },
+      price_high: { price: 'desc' }
+    };
+    const sort = Object.prototype.hasOwnProperty.call(ordering, filters.sortBy ?? '') ? ordering[filters.sortBy!] : ordering.newest;
 
     if (filters.typeId) {
-      where.clothes = { typeId: filters.typeId };
+      where.clothes = { categoryId: filters.typeId };
     }
 
     if (filters.sizeId) {
@@ -137,13 +88,7 @@ export const c2cListingService = {
     }
 
     if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
-      where.price = {};
-      if (filters.minPrice !== undefined) {
-        where.price.gte = filters.minPrice;
-      }
-      if (filters.maxPrice !== undefined) {
-        where.price.lte = filters.maxPrice;
-      }
+      where.price = { gte: filters.minPrice, lte: filters.maxPrice };
     }
 
     if (filters.sellerId) {
@@ -182,7 +127,7 @@ export const c2cListingService = {
           },
           images: { orderBy: { order: 'asc' }, take: 1 }
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [sort, { id: 'asc' }],
         skip,
         take: limit
       }),
@@ -208,68 +153,37 @@ export const c2cListingService = {
     sellerId: number,
     status: ListingStatus
   ) {
-    // Verify seller owns this listing
-    const listing = await prisma.c2CListing.findUnique({
-      where: { id: listingId }
-    });
-
-    if (!listing) {
-      throw new Error('Listing not found');
+    if (status !== ListingStatus.CANCELLED && status !== ListingStatus.INACTIVE) {
+      throw new Error('Only withdrawal of an active listing is supported.');
     }
 
-    if (listing.sellerId !== sellerId) {
-      throw new Error('Only the seller can update this listing');
-    }
-
-    // Don't allow changing SOLD listings
-    if (listing.status === ListingStatus.SOLD) {
-      throw new Error('Cannot modify sold listings');
-    }
-
-    // If cancelling an active listing, return item to inventory
-    const shouldReturnToInventory = 
-      (listing.status === ListingStatus.ACTIVE || listing.status === ListingStatus.RESERVED) &&
-      (status === ListingStatus.CANCELLED || status === ListingStatus.INACTIVE) &&
-      listing.sizeId;
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const updatedListing = await tx.c2CListing.update({
-        where: { id: listingId },
-        data: { status },
-        include: {
-          seller: { select: { id: true, name: true } },
-          clothes: {
-            select: {
-              id: true,
-              name: true
-            }
-          },
-          size: {
-            select: {
-              id: true,
-              label: true
-            }
-          },
-          images: { orderBy: { order: 'asc' } }
-        }
-      });
-
-      // Return item to inventory if cancelling
-      if (shouldReturnToInventory && listing.sizeId) {
-        await addToInventory(
-          sellerId,
-          listing.clothesId,
-          listing.sizeId,
-          1,
-          'STORE', // Original source
-          `cancelled_listing_${listingId}`
-        );
+    return prisma.$transaction(async (tx) => {
+      const listing = await tx.c2CListing.findUnique({ where: { id: listingId } });
+      if (!listing || listing.sellerId !== sellerId) {
+        throw new Error('Only the seller can update this listing.');
+      }
+      if (listing.status === status) return listing;
+      if (listing.status !== ListingStatus.ACTIVE) {
+        throw new Error('Only an active listing can be withdrawn.');
+      }
+      if (listing.inventoryOriginId === null) {
+        throw new Error('Cannot withdraw this legacy listing without verifying its inventory source.');
       }
 
-      return updatedListing;
-    });
+      const changed = await tx.c2CListing.updateMany({
+        where: { id: listingId, sellerId, status: ListingStatus.ACTIVE },
+        data: { status }
+      });
+      if (changed.count !== 1) throw new Error('Listing is no longer active.');
 
-    return updated;
+      const restored = await tx.inventory.updateMany({
+        where: { id: listing.inventoryOriginId, userId: sellerId, clothesId: listing.clothesId, sizeId: listing.sizeId ?? undefined },
+        data: { quantity: { increment: 1 } }
+      });
+      if (restored.count !== 1) throw new Error('Could not restore the original inventory item.');
+
+      return tx.c2CListing.findUniqueOrThrow({ where: { id: listingId } });
+    });
   },
 
   /**

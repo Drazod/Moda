@@ -1,0 +1,1 @@
+ALTER TABLE `C2CListing` ADD COLUMN `inventoryOriginId` INTEGER NULL;

@@ -1,6 +1,6 @@
-import { PrismaClient, C2CTradeStatus, PaymentMethod, DeliveryMethod, ListingStatus, TradeMessageType, ReviewRole } from '@prisma/client';
+import { Prisma, PrismaClient, C2CTradeStatus, PaymentMethod, DeliveryMethod, ListingStatus, TradeMessageType, ReviewRole } from '@prisma/client';
 import { addToInventory } from './inventory.services';
-// Note: Wallet/Token system not implemented - WALLET_TOKENS payment method will return error
+// Legacy payment endpoints below remain for old trades; new Points trades use c2cEscrow Trade Progress.
 
 const prisma = new PrismaClient();
 
@@ -16,6 +16,10 @@ export const c2cTradeService = {
     deliveryAddress?: string;
     buyerNotes?: string;
   }) {
+    if (data.paymentMethod !== PaymentMethod.OTHER || data.deliveryMethod !== DeliveryMethod.OTHER) {
+      throw new Error('Only reservations without payment are available.');
+    }
+
     // Validate listing exists and is available
     const listing = await prisma.c2CListing.findUnique({
       where: { id: data.listingId },
@@ -37,10 +41,12 @@ export const c2cTradeService = {
     // Create trade and reserve listing
     const trade = await prisma.$transaction(async (tx) => {
       // Reserve the listing
-      await tx.c2CListing.update({
-        where: { id: data.listingId },
+      const reserved = await tx.c2CListing.updateMany({
+        where: { id: data.listingId, status: ListingStatus.ACTIVE, inventoryOriginId: { not: null }, pointsPrice: true },
         data: { status: ListingStatus.RESERVED }
       });
+
+      if (reserved.count !== 1) throw new Error('Listing is no longer available for reservation.');
 
       // Create trade record
       const newTrade = await tx.c2CTrade.create({
@@ -49,10 +55,10 @@ export const c2cTradeService = {
           sellerId: listing.sellerId,
           listingId: data.listingId,
           agreedPrice: listing.price,
-          paymentMethod: data.paymentMethod,
-          deliveryMethod: data.deliveryMethod,
-          deliveryAddress: data.deliveryAddress,
-          status: C2CTradeStatus.INITIATED
+          paymentMethod: PaymentMethod.WALLET_TOKENS,
+          deliveryMethod: DeliveryMethod.SHIP,
+          reservationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          status: C2CTradeStatus.PAYMENT_PENDING
         },
         include: {
           buyer: { select: { id: true, email: true } },
@@ -73,7 +79,7 @@ export const c2cTradeService = {
           tradeId: newTrade.id,
           senderId: data.buyerId,
           type: TradeMessageType.SYSTEM,
-          content: 'Trade initiated. Waiting for payment.'
+          content: 'Item reserved for 24 hours. Waiting for the buyer to pay with Points.'
         }
       });
 
@@ -96,6 +102,8 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
     if (trade.buyerId !== buyerId) {
       throw new Error('Only the buyer can submit payment');
     }
@@ -104,7 +112,11 @@ export const c2cTradeService = {
       throw new Error(`Cannot submit payment in status: ${trade.status}`);
     }
 
-    // For WALLET_TOKENS, reject (not implemented)
+    if (trade.paymentMethod === PaymentMethod.OTHER) {
+      throw new Error('This reservation does not accept payment.');
+    }
+
+    // Keep the old proof-upload endpoint closed to Points trades; their debit belongs in escrow.pay.
     if (trade.paymentMethod === PaymentMethod.WALLET_TOKENS) {
       throw new Error('WALLET_TOKENS payment method is not currently available. Please use VNPay, MoMo, or bank transfer.');
     }
@@ -112,7 +124,7 @@ export const c2cTradeService = {
     // For other payment methods, wait for seller confirmation
     const updated = await prisma.$transaction(async (tx) => {
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.INITIATED },
         data: {
           status: C2CTradeStatus.PAYMENT_PENDING,
           paymentProof: paymentProofUrl
@@ -159,6 +171,8 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
     if (trade.sellerId !== sellerId) {
       throw new Error('Only the seller can confirm payment');
     }
@@ -169,7 +183,7 @@ export const c2cTradeService = {
 
     const updated = await prisma.$transaction(async (tx) => {
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.PAYMENT_PENDING },
         data: {
           status: C2CTradeStatus.PAYMENT_CONFIRMED,
           paymentConfirmedAt: new Date()
@@ -213,6 +227,8 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
     if (trade.sellerId !== sellerId) {
       throw new Error('Only the seller can mark as shipped');
     }
@@ -223,7 +239,7 @@ export const c2cTradeService = {
 
     const updated = await prisma.$transaction(async (tx) => {
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.PAYMENT_CONFIRMED },
         data: {
           status: C2CTradeStatus.SHIPPING,
           shippedAt: new Date()
@@ -264,6 +280,8 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
     if (trade.buyerId !== buyerId) {
       throw new Error('Only the buyer can confirm delivery');
     }
@@ -278,7 +296,7 @@ export const c2cTradeService = {
 
     const updated = await prisma.$transaction(async (tx) => {
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.SHIPPING },
         data: {
           status: C2CTradeStatus.DELIVERED,
           deliveredAt: new Date(),
@@ -309,7 +327,7 @@ export const c2cTradeService = {
   /**
    * Complete trade (after 7 days or buyer confirms satisfaction)
    */
-  async completeTrade(tradeId: string) {
+  async completeTrade(tradeId: string, buyerId: number) {
     const trade = await prisma.c2CTrade.findUnique({
       where: { id: tradeId },
       include: { listing: true }
@@ -319,6 +337,10 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
+    if (trade.buyerId !== buyerId) throw new Error('Only the buyer can complete this trade.');
+
     if (trade.status !== C2CTradeStatus.DELIVERED) {
       throw new Error(`Cannot complete trade in status: ${trade.status}`);
     }
@@ -326,7 +348,7 @@ export const c2cTradeService = {
     const updated = await prisma.$transaction(async (tx) => {
       // Mark trade as completed
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.DELIVERED },
         data: {
           status: C2CTradeStatus.COMPLETED,
           completedAt: new Date()
@@ -347,19 +369,19 @@ export const c2cTradeService = {
           updatedTrade.listing.size.id,
           1,
           'C2C_PURCHASE',
-          tradeId
+          tradeId,
+          tx
         );
       }
 
       // Mark listing as SOLD
       await tx.c2CListing.update({
-        where: { id: trade.listingId },
+        where: { id: trade.listingId, status: ListingStatus.RESERVED },
         data: { status: ListingStatus.SOLD }
       });
 
-      // Update reputation stats
-      await c2cTradeService.updateReputationStats(trade.buyerId, ReviewRole.BUYER);
-      await c2cTradeService.updateReputationStats(trade.sellerId, ReviewRole.SELLER);
+      await c2cTradeService.updateReputationStats(trade.buyerId, ReviewRole.BUYER, tx);
+      await c2cTradeService.updateReputationStats(trade.sellerId, ReviewRole.SELLER, tx);
 
       await tx.c2CTradeMessage.create({
         data: {
@@ -388,6 +410,8 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
     if (trade.buyerId !== userId && trade.sellerId !== userId) {
       throw new Error('Only trade participants can open disputes');
     }
@@ -403,7 +427,7 @@ export const c2cTradeService = {
 
     const updated = await prisma.$transaction(async (tx) => {
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.DELIVERED },
         data: {
           status: C2CTradeStatus.DISPUTED,
           disputeReason: reason,
@@ -444,13 +468,14 @@ export const c2cTradeService = {
       throw new Error('Trade not found');
     }
 
+    if (trade.reservationExpiresAt) throw new Error('Use the Points Trade Progress actions.');
+
     if (trade.buyerId !== userId && trade.sellerId !== userId) {
       throw new Error('Only trade participants can cancel');
     }
 
-    // Can only cancel before DELIVERED
-    const nonCancellableStatuses: C2CTradeStatus[] = [C2CTradeStatus.DELIVERED, C2CTradeStatus.COMPLETED, C2CTradeStatus.DISPUTED];
-    if (nonCancellableStatuses.includes(trade.status)) {
+    if (trade.status === C2CTradeStatus.CANCELLED) return trade;
+    if (trade.status !== C2CTradeStatus.INITIATED) {
       throw new Error(`Cannot cancel trade in status: ${trade.status}`);
     }
 
@@ -459,7 +484,7 @@ export const c2cTradeService = {
       
       // Mark trade as cancelled
       const updatedTrade = await tx.c2CTrade.update({
-        where: { id: tradeId },
+        where: { id: tradeId, status: C2CTradeStatus.INITIATED },
         data: {
           status: C2CTradeStatus.CANCELLED,
           cancelReason: reason
@@ -473,7 +498,7 @@ export const c2cTradeService = {
 
       // Make listing ACTIVE again
       await tx.c2CListing.update({
-        where: { id: trade.listingId },
+        where: { id: trade.listingId, status: ListingStatus.RESERVED },
         data: { status: ListingStatus.ACTIVE }
       });
 
@@ -611,16 +636,20 @@ export const c2cTradeService = {
   /**
    * Update reputation statistics
    */
-  async updateReputationStats(userId: number, role: ReviewRole) {
+  async updateReputationStats(
+    userId: number,
+    role: ReviewRole,
+    db: Pick<PrismaClient, 'c2CReputation' | 'c2CReview' | 'c2CTrade'> = prisma
+  ) {
     const now = new Date();
 
     // Get or create reputation record
-    let reputation = await prisma.c2CReputation.findFirst({
+    let reputation = await db.c2CReputation.findFirst({
       where: { userId, role }
     });
 
     if (!reputation) {
-      reputation = await prisma.c2CReputation.create({
+      reputation = await db.c2CReputation.create({
         data: { userId, role }
       });
     }
@@ -628,18 +657,18 @@ export const c2cTradeService = {
     // Calculate stats based on role
     if (role === ReviewRole.SELLER) {
       // Seller stats
-      const reviews = await prisma.c2CReview.findMany({
+      const reviews = await db.c2CReview.findMany({
         where: { revieweeId: userId, role: ReviewRole.SELLER }
       });
 
-      const completedTrades = await prisma.c2CTrade.count({
+      const completedTrades = await db.c2CTrade.count({
         where: {
           sellerId: userId,
           status: C2CTradeStatus.COMPLETED
         }
       });
 
-      const disputedTrades = await prisma.c2CTrade.count({
+      const disputedTrades = await db.c2CTrade.count({
         where: {
           sellerId: userId,
           status: C2CTradeStatus.DISPUTED
@@ -651,7 +680,7 @@ export const c2cTradeService = {
         ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
         : 0;
 
-      await prisma.c2CReputation.update({
+      await db.c2CReputation.update({
         where: { id: reputation.id },
         data: {
           totalTrades: totalTrades,
@@ -666,11 +695,11 @@ export const c2cTradeService = {
       });
     } else {
       // Buyer stats
-      const reviews = await prisma.c2CReview.findMany({
+      const reviews = await db.c2CReview.findMany({
         where: { revieweeId: userId, role: ReviewRole.BUYER }
       });
 
-      const completedTrades = await prisma.c2CTrade.count({
+      const completedTrades = await db.c2CTrade.count({
         where: {
           buyerId: userId,
           status: C2CTradeStatus.COMPLETED
@@ -681,7 +710,7 @@ export const c2cTradeService = {
         ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
         : 0;
 
-      await prisma.c2CReputation.update({
+      await db.c2CReputation.update({
         where: { id: reputation.id },
         data: {
           totalTrades: completedTrades,
@@ -697,8 +726,8 @@ export const c2cTradeService = {
   /**
    * Get user's trades
    */
-  async getUserTrades(userId: number, role?: 'buyer' | 'seller') {
-    const where: any = {};
+  async getUserTrades(userId: number, role?: 'buyer' | 'seller', status?: C2CTradeStatus) {
+    const where: Prisma.C2CTradeWhereInput = { status };
 
     if (role === 'buyer') {
       where.buyerId = userId;
@@ -711,8 +740,8 @@ export const c2cTradeService = {
     return prisma.c2CTrade.findMany({
       where,
       include: {
-        buyer: { select: { id: true, email: true } },
-        seller: { select: { id: true, email: true } },
+        buyer: { select: { id: true, name: true, email: true } },
+        seller: { select: { id: true, name: true, email: true } },
         listing: {
           include: {
             clothes: true,

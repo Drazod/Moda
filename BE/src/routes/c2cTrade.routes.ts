@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { c2cTradeController } from '../controllers/c2cTrade.controller';
 import authenticate from '../middlewares/authentication';
 import multer from 'multer';
+import authorize from '../middlewares/authorization';
+import { advanceEscrow, expireUnpaidTrades, listEscrowTrades } from '../services/c2cEscrow.services';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -11,6 +13,50 @@ const router = Router();
 
 // All C2C trade routes require authentication
 router.use(authenticate);
+
+router.get('/escrow', authorize(['ADMIN', 'HOST']), async (_req, res, next) => {
+  try {
+    await expireUnpaidTrades();
+    res.json({ data: await listEscrowTrades() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/escrow/:tradeId/release', authorize(['ADMIN', 'HOST']), async (req, res) => {
+  try {
+    await advanceEscrow(req.params.tradeId, 'release', req.user!.id);
+    res.json({ message: 'Points released.' });
+  } catch (error) {
+    res.status(400).json({ message: (error as Error).message });
+  }
+});
+
+router.post('/escrow/:tradeId/penalty', authorize(['ADMIN', 'HOST']), async (req, res) => {
+  const { action } = req.body;
+  if (action !== 'accept' && action !== 'reject') {
+    return res.status(400).json({ message: 'Choose Accept or Reject.' });
+  }
+  try {
+    await advanceEscrow(req.params.tradeId, action, req.user!.id);
+    res.json({ message: 'Penalty Request resolved.' });
+  } catch (error) {
+    res.status(400).json({ message: (error as Error).message });
+  }
+});
+
+router.post('/trades/:tradeId/progress', async (req, res) => {
+  const { action, reason } = req.body;
+  if (action !== 'dispute' && action !== 'pay' && action !== 'ship' && action !== 'receive' && action !== 'cancel') {
+    return res.status(400).json({ message: 'Unknown trade action.' });
+  }
+  try {
+    await advanceEscrow(req.params.tradeId, action, req.user!.id, typeof reason === 'string' ? reason : undefined);
+    res.json({ message: 'Trade Progress updated.' });
+  } catch (error) {
+    res.status(400).json({ message: (error as Error).message });
+  }
+});
 
 /**
  * @route POST /api/c2c/trades

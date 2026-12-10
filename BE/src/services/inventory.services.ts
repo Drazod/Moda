@@ -8,10 +8,11 @@ export const addToInventory = async (
   sizeId: number,
   quantity: number,
   source: InventorySource,
-  sourceReference?: string
+  sourceReference?: string,
+  db: Pick<typeof prisma, "inventory"> = prisma
 ) => {
   // Check if item already exists in inventory with same source reference
-  const existingItem = await prisma.inventory.findFirst({
+  const existingItem = await db.inventory.findFirst({
     where: {
       userId,
       clothesId,
@@ -22,15 +23,15 @@ export const addToInventory = async (
 
   if (existingItem) {
     // Update quantity
-    return await prisma.inventory.update({
+    return await db.inventory.update({
       where: { id: existingItem.id },
       data: {
-        quantity: existingItem.quantity + quantity,
+        quantity: { increment: quantity },
       },
     });
   } else {
     // Create new inventory item
-    return await prisma.inventory.create({
+    return await db.inventory.create({
       data: {
         userId,
         clothesId,
@@ -117,7 +118,7 @@ export const checkInventory = async (
 // Get user's inventory
 export const getUserInventory = async (userId: number) => {
   return await prisma.inventory.findMany({
-    where: { userId },
+    where: { userId, quantity: { gt: 0 } },
     include: {
       clothes: {
         include: {

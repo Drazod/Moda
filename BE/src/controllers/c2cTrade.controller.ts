@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { c2cTradeService } from '../services/c2cTrade.services';
-import { PaymentMethod, DeliveryMethod, ReviewRole } from '@prisma/client';
+import { C2CTradeStatus, PaymentMethod, DeliveryMethod, ReviewRole } from '@prisma/client';
 import { uploadToFirebase } from '../services/upload.services';
 import { prisma } from '..';
 
@@ -202,7 +202,9 @@ export const c2cTradeController = {
     try {
       const { tradeId } = req.params;
 
-      const trade = await c2cTradeService.completeTrade(tradeId);
+      const buyerId = req.user?.id;
+      if (!buyerId) return res.status(401).json({ message: 'Unauthorized' });
+      const trade = await c2cTradeService.completeTrade(tradeId, buyerId);
 
       return res.json({
         message: 'Trade completed successfully',
@@ -422,11 +424,12 @@ export const c2cTradeController = {
         return res.status(401).json({ message: 'Unauthorized' });
       }
 
-      const { role } = req.query;
+      const { role, status } = req.query;
 
       const trades = await c2cTradeService.getUserTrades(
         userId,
-        role as 'buyer' | 'seller' | undefined
+        role as 'buyer' | 'seller' | undefined,
+        Object.values(C2CTradeStatus).includes(status as C2CTradeStatus) ? status as C2CTradeStatus : undefined
       );
 
       return res.json({

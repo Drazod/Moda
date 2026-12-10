@@ -546,6 +546,9 @@ enum PointType {
   RETURNED_REFUND // Points returned from refund
   SPENT_PURCHASE // Points spent on purchase (for future use)
   ADMIN_ADJUSTMENT // Manual adjustment by admin
+  C2C_HOLD
+  C2C_RELEASE
+  C2C_REFUND
 }
 
 enum RefundStatus {
@@ -630,6 +633,9 @@ model C2CListing {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
   
+  inventoryOriginId Int?
+  pointsPrice Boolean @default(false)
+
   // Relations
   seller          User                @relation("SellerListings", fields: [sellerId], references: [id], onDelete: Cascade)
   clothes         Clothes             @relation(fields: [clothesId], references: [id])
@@ -694,6 +700,7 @@ model C2CTrade {
   resolutionNote        String?           @db.Text
   
   // Cancellation
+  reservationExpiresAt DateTime?
   cancelledAt           DateTime?
   cancelReason          String?           @db.Text
   
@@ -712,6 +719,7 @@ model C2CTrade {
   @@index([sellerId])
   @@index([status])
   @@index([autoCompleteAt])
+  @@index([status, reservationExpiresAt])
   @@index([createdAt])
 }
 

@@ -1,3 +1,4 @@
+import { expireUnpaidTrades } from './services/c2cEscrow.services';
 import express from 'express';
 import http from 'http';
 import { startReservationWorker } from './services/vnpayQuery.services';
@@ -142,6 +143,9 @@ app.use(route);
 
 server.listen(PORT, () => {
     startReservationWorker(prisma, settle);
+    const expirePointsReservations = () => expireUnpaidTrades().catch(error => console.error('Points reservation expiry failed', error));
+    void expirePointsReservations();
+    setInterval(expirePointsReservations, 60_000).unref();
     console.log(`Server ready at: ${SERVER_URL}`);
     console.log(`Server is running on port ${PORT}`);
 });
