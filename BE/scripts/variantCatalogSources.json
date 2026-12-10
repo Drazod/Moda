@@ -1,0 +1,859 @@
+[
+  {
+    "file": "06648_00.jpg",
+    "name": "Graphic crew-neck T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "03073_00.jpg",
+    "name": "Cap-sleeve T-shirt",
+    "category": "T-shirts",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "purple"
+    ]
+  },
+  {
+    "file": "02060_00.jpg",
+    "name": "Animal-print T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "01874_00.jpg",
+    "name": "Oversized graphic T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "09949_00.jpg",
+    "name": "Relaxed crew-neck T-shirt",
+    "category": "T-shirts",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "green"
+    ]
+  },
+  {
+    "file": "08129_00.jpg",
+    "name": "Fine-striped T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "03267_00.jpg",
+    "name": "Horizontal stripe T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "13591_00.jpg",
+    "name": "Cropped crew-neck T-shirt",
+    "category": "T-shirts",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "yellow"
+    ]
+  },
+  {
+    "file": "11401_00.jpg",
+    "name": "V-neck T-shirt",
+    "category": "T-shirts",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "orange"
+    ]
+  },
+  {
+    "file": "00737_00.jpg",
+    "name": "Color-block raglan T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "10485_00.jpg",
+    "name": "Contrast-trim T-shirt",
+    "category": "T-shirts",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "brown"
+    ]
+  },
+  {
+    "file": "05156_00.jpg",
+    "name": "Mesh-panel crop T-shirt",
+    "category": "T-shirts"
+  },
+  {
+    "file": "02448_00.jpg",
+    "name": "Scoop-neck long-sleeve top",
+    "category": "Long sleeves",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "purple"
+    ]
+  },
+  {
+    "file": "02424_00.jpg",
+    "name": "Collared long-sleeve top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "09967_00.jpg",
+    "name": "Boat-neck long-sleeve top",
+    "category": "Long sleeves",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "brown"
+    ]
+  },
+  {
+    "file": "02004_00.jpg",
+    "name": "Fitted long-sleeve top",
+    "category": "Long sleeves",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "green"
+    ]
+  },
+  {
+    "file": "14429_00.jpg",
+    "name": "Mock-neck long-sleeve top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "00428_00.jpg",
+    "name": "Crew-neck knit top",
+    "category": "Long sleeves",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "yellow"
+    ]
+  },
+  {
+    "file": "12003_00.jpg",
+    "name": "Ribbed turtleneck top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "14415_00.jpg",
+    "name": "Floral long-sleeve top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "13306_00.jpg",
+    "name": "Striped long-sleeve top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "08881_00.jpg",
+    "name": "Scoop-neck striped top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "04260_00.jpg",
+    "name": "Wrap-front long-sleeve top",
+    "category": "Long sleeves",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "orange"
+    ]
+  },
+  {
+    "file": "13488_00.jpg",
+    "name": "Lace-yoke long-sleeve top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "06695_00.jpg",
+    "name": "Fine-stripe knit top",
+    "category": "Long sleeves"
+  },
+  {
+    "file": "03745_00.jpg",
+    "name": "Floral strappy top",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "08907_00.jpg",
+    "name": "Peplum camisole",
+    "category": "Sleeveless tops",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "purple"
+    ]
+  },
+  {
+    "file": "02016_00.jpg",
+    "name": "Button-front cropped camisole",
+    "category": "Sleeveless tops",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "yellow"
+    ]
+  },
+  {
+    "file": "09193_00.jpg",
+    "name": "Scoop-neck tank top",
+    "category": "Sleeveless tops",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "orange"
+    ]
+  },
+  {
+    "file": "06675_00.jpg",
+    "name": "Printed camisole",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "13523_00.jpg",
+    "name": "Lace-shoulder sleeveless top",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "02278_00.jpg",
+    "name": "Lace-trim camisole",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "13456_00.jpg",
+    "name": "V-neck sleeveless top",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "06956_00.jpg",
+    "name": "Fitted tank top",
+    "category": "Sleeveless tops",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "green"
+    ]
+  },
+  {
+    "file": "02902_00.jpg",
+    "name": "Square-neck tank top",
+    "category": "Sleeveless tops",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "brown"
+    ]
+  },
+  {
+    "file": "05544_00.jpg",
+    "name": "High-neck cropped tank",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "09720_00.jpg",
+    "name": "Lace-neck camisole",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "07475_00.jpg",
+    "name": "Zip-neck sleeveless top",
+    "category": "Sleeveless tops"
+  },
+  {
+    "file": "01048_00.jpg",
+    "name": "Patterned zip jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "02757_00.jpg",
+    "name": "Abstract-print zip jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "00463_00.jpg",
+    "name": "Cropped zip jacket",
+    "category": "Jackets",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "purple"
+    ]
+  },
+  {
+    "file": "01518_00.jpg",
+    "name": "Floral bomber jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "14531_00.jpg",
+    "name": "Stand-collar zip jacket",
+    "category": "Jackets",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "green"
+    ]
+  },
+  {
+    "file": "13562_00.jpg",
+    "name": "Printed bomber jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "12233_00.jpg",
+    "name": "Cropped collar jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "03493_00.jpg",
+    "name": "Textured zip jacket",
+    "category": "Jackets",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "brown"
+    ]
+  },
+  {
+    "file": "11412_00.jpg",
+    "name": "Button-front denim jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "03162_00.jpg",
+    "name": "Fitted high-collar jacket",
+    "category": "Jackets"
+  },
+  {
+    "file": "01755_00.jpg",
+    "name": "Long-sleeve button-front dress",
+    "category": "Dresses"
+  },
+  {
+    "file": "03527_00.jpg",
+    "name": "Tie-strap dress",
+    "category": "Dresses",
+    "colors": [
+      "red",
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "orange"
+    ]
+  },
+  {
+    "file": "02304_00.jpg",
+    "name": "Wrap-front blouse",
+    "category": "Blouses",
+    "colors": [
+      "orange",
+      "brown",
+      "cream",
+      "purple",
+      "white",
+      "green"
+    ]
+  },
+  {
+    "file": "02783_00.jpg",
+    "name": "Printed button-front blouse",
+    "category": "Blouses",
+    "colors": [
+      "blue",
+      "navy",
+      "white",
+      "green",
+      "brown",
+      "purple"
+    ]
+  },
+  {
+    "file": "04430_00.jpg",
+    "name": "Patterned collared blouse",
+    "category": "Blouses",
+    "colors": [
+      "brown",
+      "cream",
+      "olive",
+      "white",
+      "green",
+      "purple",
+      "black"
+    ]
+  },
+  {
+    "file": "06769_00.jpg",
+    "name": "Boat-neck bodysuit",
+    "category": "Bodysuits",
+    "colors": [
+      "red",
+      "burgundy",
+      "black"
+    ]
+  },
+  {
+    "file": "09165_00.jpg",
+    "name": "Square-neck bodysuit",
+    "category": "Bodysuits",
+    "colors": [
+      "black",
+      "cream",
+      "orange"
+    ]
+  },
+  {
+    "file": "06893_00.jpg",
+    "name": "Sleeveless high-neck bodysuit",
+    "category": "Bodysuits",
+    "colors": [
+      "black",
+      "brown",
+      "purple"
+    ]
+  },
+  {
+    "file": "07726_00.jpg",
+    "name": "Zip-neck long-sleeve bodysuit",
+    "category": "Bodysuits",
+    "colors": [
+      "olive",
+      "black",
+      "brown"
+    ]
+  },
+  {
+    "file": "06354_00.jpg",
+    "name": "Color-block knit sweater",
+    "category": "Knitwear",
+    "colors": [
+      "blue",
+      "gray",
+      "brown",
+      "green",
+      "white",
+      "black"
+    ]
+  },
+  {
+    "file": "11050_00.jpg",
+    "name": "Boat-neck knit sweater",
+    "category": "Knitwear",
+    "colors": [
+      "cream",
+      "brown",
+      "navy",
+      "green",
+      "white",
+      "black",
+      "blue"
+    ]
+  },
+  {
+    "file": "05966_00.jpg",
+    "name": "Crew-neck knit sweater",
+    "category": "Knitwear",
+    "colors": [
+      "yellow",
+      "orange",
+      "olive",
+      "brown",
+      "green",
+      "white"
+    ]
+  },
+  {
+    "file": "00592_00.jpg",
+    "name": "Ribbed mock-neck top",
+    "category": "Mock-neck tops",
+    "colors": [
+      "red",
+      "brown",
+      "cream",
+      "black",
+      "blue",
+      "white"
+    ]
+  },
+  {
+    "file": "00714_00.jpg",
+    "name": "Button-neck ribbed top",
+    "category": "Mock-neck tops",
+    "colors": [
+      "green",
+      "navy",
+      "white",
+      "purple",
+      "black",
+      "brown"
+    ]
+  },
+  {
+    "file": "05898_00.jpg",
+    "name": "Everyday straight-cut crew-neck tee",
+    "category": "T-shirts",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ]
+  },
+  {
+    "file": "09915_00.jpg",
+    "name": "Relaxed drop-shoulder crew-neck knit",
+    "category": "Knitwear",
+    "colors": [
+      "blue",
+      "black",
+      "brown",
+      "green",
+      "white"
+    ]
+  },
+  {
+    "file": "04611_00.jpg",
+    "name": "Relaxed short-sleeve crew-neck tee",
+    "category": "T-shirts",
+    "colors": [
+      "black",
+      "white",
+      "green",
+      "blue",
+      "brown"
+    ]
+  },
+  {
+    "file": "02460_00.jpg",
+    "name": "Boxy short-sleeve crew-neck tee",
+    "category": "T-shirts",
+    "colors": [
+      "green",
+      "white",
+      "blue",
+      "black",
+      "brown"
+    ]
+  },
+  {
+    "file": "00291_00.jpg",
+    "name": "Gathered-neck blouse",
+    "category": "Blouses",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ]
+  },
+  {
+    "file": "14384_00.jpg",
+    "name": "Small-print blouse",
+    "category": "Blouses",
+    "colors": [
+      "black",
+      "white",
+      "purple",
+      "blue",
+      "brown"
+    ]
+  },
+  {
+    "file": "10644_00.jpg",
+    "name": "Draped V-neck blouse",
+    "category": "Blouses",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "brown",
+      "orange"
+    ]
+  },
+  {
+    "file": "08624_00.jpg",
+    "name": "Floral button-front blouse",
+    "category": "Blouses",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ]
+  },
+  {
+    "file": "09951_00.jpg",
+    "name": "Long-sleeve swing dress",
+    "category": "Dresses",
+    "colors": [
+      "black",
+      "white",
+      "purple",
+      "blue",
+      "brown"
+    ]
+  },
+  {
+    "file": "07367_00.jpg",
+    "name": "Relaxed three-quarter sleeve dress",
+    "category": "Dresses",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "brown",
+      "orange"
+    ]
+  },
+  {
+    "file": "04335_00.jpg",
+    "name": "Straight-fit zip jacket",
+    "category": "Jackets",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ]
+  },
+  {
+    "file": "06768_00.jpg",
+    "name": "High-neck fitted jacket",
+    "category": "Jackets",
+    "colors": [
+      "black",
+      "white",
+      "purple",
+      "blue",
+      "brown"
+    ]
+  },
+  {
+    "file": "02253_00.jpg",
+    "name": "Plain crew-neck long sleeve",
+    "category": "Long sleeves",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "brown",
+      "orange"
+    ]
+  },
+  {
+    "file": "11851_00.jpg",
+    "name": "Straight-fit long-sleeve crew",
+    "category": "Long sleeves",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ]
+  },
+  {
+    "file": "10675_00.jpg",
+    "name": "Ribbed crew-neck long sleeve",
+    "category": "Long sleeves",
+    "colors": [
+      "black",
+      "white",
+      "purple",
+      "blue",
+      "brown"
+    ]
+  },
+  {
+    "file": "09067_00.jpg",
+    "name": "Button-trim long sleeve",
+    "category": "Long sleeves",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "brown",
+      "orange"
+    ]
+  },
+  {
+    "file": "99001_00.jpg",
+    "name": "Men's tailored trousers",
+    "category": "Pants",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99002_00.jpg",
+    "name": "Men's chinos",
+    "category": "Pants",
+    "colors": [
+      "brown",
+      "black",
+      "white",
+      "blue",
+      "green"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99003_00.jpg",
+    "name": "Men's cargo pants",
+    "category": "Pants",
+    "colors": [
+      "green",
+      "black",
+      "white",
+      "blue",
+      "brown"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99004_00.jpg",
+    "name": "Women's wide-leg trousers",
+    "category": "Pants",
+    "colors": [
+      "white",
+      "black",
+      "blue",
+      "green",
+      "brown"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99005_00.jpg",
+    "name": "Women's straight jeans",
+    "category": "Pants",
+    "colors": [
+      "blue",
+      "black",
+      "white",
+      "green",
+      "brown"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99006_00.jpg",
+    "name": "Men's athletic shorts",
+    "category": "Shorts",
+    "colors": [
+      "black",
+      "white",
+      "blue",
+      "green",
+      "brown"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99007_00.jpg",
+    "name": "Men's chino shorts",
+    "category": "Shorts",
+    "colors": [
+      "brown",
+      "black",
+      "white",
+      "blue",
+      "green"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99008_00.jpg",
+    "name": "Men's cargo shorts",
+    "category": "Shorts",
+    "colors": [
+      "green",
+      "black",
+      "white",
+      "blue",
+      "brown"
+    ],
+    "geminiSource": true
+  },
+  {
+    "file": "99009_00.jpg",
+    "name": "Men's denim shorts",
+    "category": "Shorts",
+    "colors": [
+      "blue",
+      "black",
+      "white",
+      "green",
+      "brown"
+    ],
+    "geminiSource": true
+  }
+]

@@ -116,6 +116,7 @@ model Coupon {
 }
 
 model Clothes {
+  sku         String?    @unique @db.VarChar(80)
   id          Int        @id @default(autoincrement())
   name        String     @unique
   description String     @db.VarChar(1024)
