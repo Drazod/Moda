@@ -6,7 +6,7 @@ const mockTx = {
   c2CListing: { update: jest.fn() },
   user: { findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn(), findMany: jest.fn() },
   pointHistory: { create: jest.fn() },
-  notice: { createMany: jest.fn() },
+  notice: { createMany: jest.fn(), create: jest.fn() },
   c2CTradeMessage: { create: jest.fn() }
 };
 

@@ -110,6 +110,17 @@ export async function advanceEscrow(tradeId: string, action: EscrowAction, actor
       await tx.c2CListing.update({ where: { id: trade.listingId, status: 'RESERVED' }, data: { status: 'ACTIVE' } });
     }
 
+    const notice = action === 'pay'
+      ? { userId: trade.buyerId, title: 'Marketplace Points held', content: `${amount} Points held. The seller has not been paid yet.` }
+      : action === 'accept'
+        ? { userId: trade.buyerId, title: 'Marketplace Points returned', content: `${amount} Points returned after Admin accepted the Penalty Request.` }
+        : next === 'COMPLETED'
+          ? { userId: trade.sellerId, title: 'Marketplace Points released', content: `${amount} Points released to you. Trade completed.` }
+          : null;
+    if (notice) await tx.notice.create({
+      data: { ...notice, subtitle: `Trade ${tradeId}`, pages: ['profile'], state: true }
+    });
+
     await tx.c2CTradeMessage.create({
       data: { tradeId, senderId: actor, type: 'SYSTEM', content: message }
     });

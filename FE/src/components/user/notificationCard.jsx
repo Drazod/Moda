@@ -19,11 +19,14 @@ const NotificationCard = ({ userId, page }) => {
         const params = {};
         if (userId) params.userId = userId;
         if (page) params.page = page;
-        axiosInstance
+        let active = true;
+        const refresh = () => axiosInstance
             .get(API_URL, { params })
-            .then((res) => setNotices(Array.isArray(res.data) ? res.data : (res.data.notices || [])))
+            .then((res) => { if (active) setNotices(Array.isArray(res.data) ? res.data : (res.data.notices || [])); })
             .catch(() => {});
 
+        refresh();
+        const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 5000);
         const socket = io(SOCKET_URL, {
             query: { userId },
             auth: { token: localStorage.getItem("auth_token") },
@@ -34,14 +37,14 @@ const NotificationCard = ({ userId, page }) => {
             const isForUser = !notice.userId || String(notice.userId) === String(userId);
             const isForPage = Array.isArray(notice.pages) && notice.pages.includes(page);
             if (isForUser && isForPage) {
-                setNotices((prev) => [notice, ...prev]);
+                setNotices((prev) => [notice, ...prev.filter(item => item.id !== notice.id)]);
             }
         });
 
         socket.on("remove-notice", (noticeId) => {
             setNotices((prev) => prev.filter((n) => n.id !== noticeId));
         });
-        return () => socket.disconnect();
+        return () => { active = false; window.clearInterval(timer); socket.disconnect(); };
     }, [userId, page]);
 
     return (

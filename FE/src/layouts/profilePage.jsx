@@ -49,6 +49,8 @@ export default function ProfilePage() {
       }
     };
     fetchData();
+    const timer = window.setInterval(() => { if (!document.hidden) fetchData(); }, 5000);
+    return () => window.clearInterval(timer);
   }, [retry]);
   const points = Math.max(0, profile?.points || 0);
   // Legacy tiers used 100 / 500 / 1000 Points for Bronze / Silver / Gold.
