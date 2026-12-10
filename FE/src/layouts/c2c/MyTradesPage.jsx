@@ -1,5 +1,5 @@
 import { pointsTradeStatus } from './pointsTradeStatus';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SideNav from '../../components/SideNav';
 import CartModal from '../cart';
@@ -23,12 +23,18 @@ const MyTradesPage = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [cartOpen, setCartOpen] = useState(false);
 
+  const requestVersion = useRef(0);
   useEffect(() => {
     fetchTrades();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) fetchTrades(true);
+    }, 5000);
+    return () => { window.clearInterval(timer); requestVersion.current++; };
   }, [activeTab, statusFilter]);
 
-  const fetchTrades = async () => {
-    setLoading(true);
+  const fetchTrades = async (quiet = false) => {
+    const version = ++requestVersion.current;
+    if (!quiet) setLoading(true);
     try {
       const params = {};
       
@@ -43,12 +49,14 @@ const MyTradesPage = () => {
       }
 
       const response = await axiosInstance.get('/c2c/my-trades', { params });
+      if (version !== requestVersion.current) return;
       setTrades(response.data.data || response.data || []);
     } catch (error) {
+      if (quiet || version !== requestVersion.current) return;
       console.error('Error fetching trades:', error);
       tradeNotice('Failed to load trades');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   };
 

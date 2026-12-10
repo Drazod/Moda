@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import SideNav from '../../components/SideNav';
 import CartModal from '../cart';
@@ -24,21 +24,29 @@ const ListingDetailPage = () => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [cartOpen, setCartOpen] = useState(false);
 
+  const requestVersion = useRef(0);
   useEffect(() => {
     fetchListingDetail();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) fetchListingDetail(true);
+    }, 5000);
+    return () => { window.clearInterval(timer); requestVersion.current++; };
   }, [listingId]);
 
-  const fetchListingDetail = async () => {
-    setLoading(true);
+  const fetchListingDetail = async (quiet = false) => {
+    const version = ++requestVersion.current;
+    if (!quiet) setLoading(true);
     try {
       const response = await axiosInstance.get(`/c2c/listings/${listingId}`);
+      if (version !== requestVersion.current) return;
       setListing(response.data.data);
     } catch (error) {
+      if (quiet || version !== requestVersion.current) return;
       console.error('Error fetching listing:', error);
       tradeNotice('Failed to load listing details');
       navigate('/modattach/marketplace');
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   };
 

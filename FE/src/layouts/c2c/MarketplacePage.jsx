@@ -42,6 +42,10 @@ const MarketplacePage = ({createIntent = false}) => {
 
   useEffect(() => {
     fetchListings();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) fetchListings(true);
+    }, 5000);
+    return () => window.clearInterval(timer);
   }, [page, filters, activeTab]);
 
   useEffect(() => {
@@ -68,9 +72,9 @@ const MarketplacePage = ({createIntent = false}) => {
   }, [hasMore, loading]);
 
   const requestVersion = useRef(0);
-  const fetchListings = async () => {
+  const fetchListings = async (quiet = false) => {
     const version = ++requestVersion.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       let response;
       
@@ -101,12 +105,16 @@ const MarketplacePage = ({createIntent = false}) => {
           ...(filters.maxPrice && { maxPrice: filters.maxPrice })
         };
 
-        response = await axiosInstance.get('/c2c/listings', { params });
+        const pages = quiet && page > 1
+          ? await Promise.all(Array.from({ length: page }, (_, index) =>
+            axiosInstance.get('/c2c/listings', { params: { ...params, page: index + 1 } })))
+          : [await axiosInstance.get('/c2c/listings', { params })];
+        response = pages[0];
         
         if (version !== requestVersion.current) return;
-        const newListings = response.data.data || response.data || [];
+        const newListings = [...new Map(pages.flatMap(entry => entry.data.data || []).map(item => [item.id, item])).values()];
         
-        if (page === 1) {
+        if (page === 1 || quiet) {
           setListings(newListings);
         } else {
           setListings(prev => [...prev, ...newListings]);
@@ -116,7 +124,7 @@ const MarketplacePage = ({createIntent = false}) => {
       }
     } catch (error) {
       console.error('Error fetching listings:', error);
-      if (version === requestVersion.current) tradeNotice('Failed to load listings');
+      if (!quiet && version === requestVersion.current) tradeNotice('Failed to load listings');
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }

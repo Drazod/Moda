@@ -458,13 +458,16 @@ const TradeDetailPage = () => {
                     <p className="text-sm">Pay before {tradeDate(trade.reservationExpiresAt)}.</p>
                   )}
                   {trade.status === 'DELIVERED' && <p className="text-sm">Waiting for Admin to release Points.</p>}
+                  {userRole === 'buyer' && trade.status === 'SHIPPING' && (
+                    <p className="text-sm">Choose Received only after checking the item and finding no issue. If something is wrong, send a Penalty Request instead. Points stay held while Admin reviews it.</p>
+                  )}
                   {trade.disputeReason && <p className="break-words text-sm">Penalty reason: {trade.disputeReason}</p>}
                   {trade.resolutionNote && <p className="text-sm">{trade.resolutionNote}</p>}
                   {[
                     ['pay', 'Pay with Points', userRole === 'buyer' && trade.status === 'PAYMENT_PENDING'],
                     ['ship', 'Mark as shipped', userRole === 'seller' && trade.status === 'PAYMENT_CONFIRMED'],
-                    ['receive', 'Confirm received', userRole === 'buyer' && trade.status === 'SHIPPING'],
-                    ['dispute', 'Penalty Request', userRole === 'buyer' && trade.status === 'SHIPPING'],
+                    ['receive', 'Received · No issue', userRole === 'buyer' && trade.status === 'SHIPPING'],
+                    ['dispute', 'Penalty Request · Report issue', userRole === 'buyer' && trade.status === 'SHIPPING'],
                     ['cancel', 'Cancel reservation', trade.status === 'PAYMENT_PENDING']
                   ].filter(([, , visible]) => visible).map(([action, label]) => (
                     <button key={action} disabled={advancing} onClick={() => advanceProgress(action)}
