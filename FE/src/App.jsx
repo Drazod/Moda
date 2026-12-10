@@ -30,6 +30,7 @@ import MarketplacePage from "./layouts/c2c/MarketplacePage";
 import ListingDetailPage from "./layouts/c2c/ListingDetailPage";
 import MyTradesPage from "./layouts/c2c/MyTradesPage";
 import TradeDetailPage from "./layouts/c2c/TradeDetailPage";
+import EscrowManagePage from "./layouts/c2c/EscrowManagePage";
  
 // import Settings from "./layouts/settingPage";
 // dash's import
@@ -164,6 +165,7 @@ const App = () => {
           {/* Other routes for dash's properties*/}
           <Route path="order-manage" element={<DashOM_Main />} />
           <Route path="refund-manage" element={<DashRfM_Main />} />
+          <Route path="escrow-manage" element={<EscrowManagePage />} />
           <Route path="activity-log" element={<DashActLog_Main />} />
           <Route path="users-manage" element={<DashUM_Main />} />
           <Route path="products-manage" element={<DashPdM_Main />} />

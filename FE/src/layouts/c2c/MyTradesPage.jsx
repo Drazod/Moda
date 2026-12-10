@@ -1,10 +1,11 @@
+import { pointsTradeStatus } from './pointsTradeStatus';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SideNav from '../../components/SideNav';
 import CartModal from '../cart';
 import axiosInstance from '../../configs/axiosInstance';
 import { useAuth } from '../../context/AuthContext';
-import toast from 'react-hot-toast';
+import { tradeNotice, tradeDate } from './tradeTheme';
 import {
   IoCartOutline,
   IoStorefrontOutline,
@@ -45,7 +46,7 @@ const MyTradesPage = () => {
       setTrades(response.data.data || response.data || []);
     } catch (error) {
       console.error('Error fetching trades:', error);
-      toast.error('Failed to load trades');
+      tradeNotice('Failed to load trades');
     } finally {
       setLoading(false);
     }
@@ -79,6 +80,15 @@ const MyTradesPage = () => {
   };
 
   const getActionRequired = (trade, userRole) => {
+    if (trade.reservationExpiresAt) {
+      return {
+        PAYMENT_PENDING: userRole === 'buyer' ? 'Pay with Loyalty Points' : null,
+        PAYMENT_CONFIRMED: userRole === 'seller' ? 'Mark as shipped' : null,
+        SHIPPING: userRole === 'buyer' ? 'Confirm received' : null,
+        DELIVERED: 'Waiting for Admin to release Points'
+      }[trade.status];
+    }
+    if (trade.paymentMethod === 'OTHER') return null;
     const statusActions = {
       'INITIATED': userRole === 'buyer' ? 'Submit payment proof' : null,
       'PAYMENT_PENDING': userRole === 'seller' ? 'Confirm payment received' : null,
@@ -126,16 +136,20 @@ const MyTradesPage = () => {
                 { value: 'all', label: 'All Status' },
                 { value: 'INITIATED', label: 'Initiated' },
                 { value: 'PAYMENT_PENDING', label: 'Payment Pending' },
+                { value: 'PAYMENT_CONFIRMED', label: 'Paid (Hold)' },
                 { value: 'SHIPPING', label: 'Shipping' },
-                { value: 'DELIVERED', label: 'Delivered' },
-                { value: 'COMPLETED', label: 'Completed' }
+                { value: 'DELIVERED', label: 'Received' },
+                { value: 'COMPLETED', label: 'Completed' },
+                { value: 'CANCELLED', label: 'Cancelled' },
+                { value: 'DISPUTED', label: 'Penalty Request' }
               ].map(status => (
                 <button
                   key={status.value}
                   onClick={() => setStatusFilter(status.value)}
+                  aria-pressed={statusFilter === status.value}
                   className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     statusFilter === status.value
-                      ? 'bg-white text-[#2D2D2D] border-2 border-[#2D2D2D]'
+                      ? status.value === 'all' ? 'bg-[#434237] text-white' : `${getStatusConfig(status.value).bg} ${getStatusConfig(status.value).text} ring-1 ring-current`
                       : 'bg-white text-gray-600 hover:bg-gray-100'
                   }`}
                 >
@@ -187,7 +201,7 @@ const MyTradesPage = () => {
                           </span>
                         </div>
                         <span className={`px-3 py-1 ${statusConfig.bg} ${statusConfig.text} rounded-full text-sm font-medium`}>
-                          {statusConfig.label}
+                          {trade.reservationExpiresAt ? pointsTradeStatus[trade.status] || statusConfig.label : statusConfig.label}
                         </span>
                       </div>
 
@@ -211,7 +225,7 @@ const MyTradesPage = () => {
                           <div className="flex items-center gap-4 text-sm mb-2">
                             <span className="flex items-center gap-1 font-bold text-[#2D2D2D]">
                               <IoCashOutline size={18} />
-                              ₫{(trade.agreedPrice || trade.offeredPrice)?.toLocaleString()}
+                              {Number(trade.agreedPrice).toLocaleString()} {trade.reservationExpiresAt ? 'Points' : 'VND (legacy)'}
                             </span>
                             <span className="text-gray-500">
                               Trade #{String(trade.id).substring(0, 8)}
@@ -221,8 +235,7 @@ const MyTradesPage = () => {
                           <div className="flex items-center gap-2 text-sm text-gray-500">
                             <IoTimeOutline size={16} />
                             <span>
-                              {new Date(trade.createdAt).toLocaleDateString()} at{' '}
-                              {new Date(trade.createdAt).toLocaleTimeString()}
+                              {tradeDate(trade.createdAt)}
                             </span>
                           </div>
 
@@ -230,7 +243,7 @@ const MyTradesPage = () => {
                           {trade.paymentMethod && (
                             <div className="mt-2">
                               <span className="text-sm text-gray-600">
-                                Payment: <span className="font-medium">{trade.paymentMethod}</span>
+                                Payment: <span className="font-medium">{trade.reservationExpiresAt ? 'Loyalty Points' : trade.paymentMethod}</span>
                               </span>
                             </div>
                           )}

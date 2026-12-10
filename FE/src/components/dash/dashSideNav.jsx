@@ -11,6 +11,7 @@ const DashSideNav = () => {
     { name: 'Products manage', path: '/dash-board/products-manage', icon: <IoBriefcaseOutline /> },
     { name: 'Order manage', path: '/dash-board/order-manage', icon: <IoDocumentTextOutline /> },
     { name: 'Refund manage', path: '/dash-board/refund-manage', icon: <IoReturnDownBackOutline /> },
+    { name: 'Escrow Manage', path: '/dash-board/escrow-manage', icon: <IoReturnDownBackOutline /> },
     { name: 'Branch manage', path: '/dash-board/branch-manage', icon: <IoLocationOutline /> },
     { name: 'Activity log', path: '/dash-board/activity-log', icon: <IoTimeOutline /> },
     { name: 'Users manage', path: '/dash-board/users-manage', icon: <IoPeopleOutline /> },

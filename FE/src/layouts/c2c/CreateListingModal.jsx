@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../configs/axiosInstance';
 import { useAuth } from '../../context/AuthContext';
-import toast from 'react-hot-toast';
+import { tradeNotice, TradeSelect } from './tradeTheme';
 import {
   IoImageOutline,
   IoCloseCircle,
@@ -24,7 +24,6 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
   const [loadingInventory, setLoadingInventory] = useState(true);
   const [selectedInventoryItem, setSelectedInventoryItem] = useState(null);
   const [selectedClothing, setSelectedClothing] = useState(null);
-  const [availableSizes, setAvailableSizes] = useState([]);
 
   const [formData, setFormData] = useState({
     clothesId: null,
@@ -47,7 +46,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
         setInventory(inventoryData);
       } catch (error) {
         console.error('Error fetching inventory:', error);
-        toast.error('Failed to load inventory');
+        tradeNotice('Failed to load inventory');
       } finally {
         setLoadingInventory(false);
       }
@@ -65,10 +64,6 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
       clothesId: item.clothesId,
       sizeId: item.sizeId
     }));
-    // Set the available size based on the inventory item
-    if (item.size) {
-      setAvailableSizes([item.size]);
-    }
   };
 
   const handleInputChange = (e) => {
@@ -78,8 +73,8 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
 
   const handleImageSelect = (e) => {
     const files = Array.from(e.target.files);
-    if (files.length + uploadedImages.length > 10) {
-      toast.error('Maximum 10 images allowed');
+    if (files.length + uploadedImages.length > 5) {
+      tradeNotice('Maximum 5 images allowed');
       return;
     }
 
@@ -104,17 +99,17 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
     e.preventDefault();
 
     if (!formData.clothesId) {
-      toast.error('Please select a clothing item from the store');
+      tradeNotice('Please select a clothing item from the store');
       return;
     }
 
     if (!formData.description.trim()) {
-      toast.error('Please provide a description');
+      tradeNotice('Please provide a description');
       return;
     }
 
     if (!formData.price || parseFloat(formData.price) <= 0) {
-      toast.error('Please enter a valid price');
+      tradeNotice('Please enter a valid price');
       return;
     }
 
@@ -122,18 +117,19 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
 
     try {
       if (imageFiles.length === 0) {
-        toast.error('Please upload at least one image');
+        tradeNotice('Please upload at least one image');
         setUploading(false);
         return;
       }
       if (imageFiles.length > 5) {
-        toast.error('Maximum 5 images allowed');
+        tradeNotice('Maximum 5 images allowed');
         setUploading(false);
         return;
       }
 
       const formDataToSend = new FormData();
       formDataToSend.append('clothesId', formData.clothesId);
+      formDataToSend.append('inventoryId', selectedInventoryItem.id);
       formDataToSend.append('condition', formData.condition);
       formDataToSend.append('description', formData.description);
       formDataToSend.append('price', parseFloat(formData.price));
@@ -148,12 +144,12 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       
-      toast.success('Listing created successfully!');
+      tradeNotice('Listing created successfully!');
       onSuccess();
       navigate(`/modattach/marketplace/listing/${response.data.data.id}`);
     } catch (error) {
       console.error('Error creating listing:', error);
-      toast.error(error.response?.data?.message || 'Failed to create listing');
+      tradeNotice(error.response?.data?.message || 'Failed to create listing');
     } finally {
       setUploading(false);
     }
@@ -161,9 +157,9 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-[#fffaf1] rounded-2xl w-full max-w-3xl max-h-[min(76dvh,42rem)] overflow-y-auto">
         {/* Modal Header */}
-        <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between rounded-t-2xl z-10">
+        <div className="sticky top-0 bg-[#fffaf1] border-b border-gray-200 px-6 py-4 flex items-center justify-between rounded-t-2xl z-10">
           <h2 className="text-2xl font-bold text-[#2D2D2D]">Create New Listing</h2>
           <button
             onClick={onClose}
@@ -179,7 +175,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
             List a clothing item from your inventory for resale. Select the item, set your price, and describe the condition.
           </p>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {/* Select Inventory Item */}
             <div>
               <h3 className="text-lg font-semibold mb-3">Select from Your Inventory *</h3>
@@ -231,7 +227,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                   <div className="flex-1">
                     <h4 className="font-semibold text-[#2D2D2D]">{selectedClothing.name}</h4>
                     <p className="text-sm text-gray-600">
-                      Store Price: ₫{selectedClothing.price?.toLocaleString()}
+                      Size: {selectedInventoryItem.size?.label} · Store reference: {selectedClothing.price?.toLocaleString()} Points
                     </p>
                   </div>
                   <button
@@ -239,7 +235,6 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                     onClick={() => {
                       setSelectedInventoryItem(null);
                       setSelectedClothing(null);
-                      setAvailableSizes([]);
                       setFormData(prev => ({ ...prev, clothesId: null, sizeId: null }));
                     }}
                     className="text-red-500 hover:text-red-700"
@@ -249,40 +244,6 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                 </div>
               )}
             </div>
-
-            {/* Size Selection */}
-            {selectedClothing && availableSizes.length > 0 && (
-              <div>
-                <h3 className="text-lg font-semibold mb-3">Select Size (Optional)</h3>
-                <div className="grid grid-cols-4 md:grid-cols-6 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, sizeId: null }))}
-                    className={`px-4 py-2 border-2 rounded-lg font-medium transition-colors ${
-                      !formData.sizeId
-                        ? 'border-[#2D2D2D] bg-[#2D2D2D] text-white'
-                        : 'border-gray-300 hover:border-gray-400'
-                    }`}
-                  >
-                    Any Size
-                  </button>
-                  {availableSizes.map((size) => (
-                    <button
-                      key={size.id}
-                      type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, sizeId: size.id }))}
-                      className={`px-4 py-2 border-2 rounded-lg font-medium transition-colors ${
-                        formData.sizeId === size.id
-                          ? 'border-[#2D2D2D] bg-[#2D2D2D] text-white'
-                          : 'border-gray-300 hover:border-gray-400'
-                      }`}
-                    >
-                      {size.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {/* Images Upload */}
             <div>
@@ -306,7 +267,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                   </div>
                 ))}
 
-                {uploadedImages.length < 10 && (
+                {uploadedImages.length < 5 && (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -328,7 +289,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
               />
 
               <p className="text-xs text-gray-500 mt-2">
-                {uploadedImages.length}/10 photos • First photo will be the cover image
+                {uploadedImages.length}/5 photos • First photo will be the cover image
               </p>
             </div>
 
@@ -338,31 +299,22 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Condition *
                 </label>
-                <select
-                  name="condition"
-                  value={formData.condition}
-                  onChange={handleInputChange}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2D2D2D]"
-                >
-                  <option value="NEW">New</option>
-                  <option value="LIKE_NEW">Like New</option>
-                  <option value="GOOD">Good</option>
-                  <option value="FAIR">Fair</option>
-                </select>
+                <TradeSelect label="Condition" value={formData.condition} onChange={value => setFormData(prev => ({ ...prev, condition: value }))} options={[["NEW", "New"], ["LIKE_NEW", "Like New"], ["GOOD", "Good"], ["FAIR", "Fair"]]} />
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Your Price (₫) *
+                  Your Price (Points) *
                 </label>
                 <input
                   type="number"
                   name="price"
                   value={formData.price}
                   onChange={handleInputChange}
-                  placeholder="Enter price"
-                  min="0"
-                  step="1000"
+                  placeholder={selectedClothing ? `Max: ${Math.min(99999999, Math.floor(selectedClothing.price * 7 / 10)).toLocaleString()} Points` : "Enter Points"}
+                  min="1"
+                  max={selectedClothing ? Math.min(99999999, Math.floor(selectedClothing.price * 7 / 10)) : undefined}
+                  step="1"
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2D2D2D]"
                 />
               </div>
@@ -378,8 +330,8 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                 value={formData.description}
                 onChange={handleInputChange}
                 placeholder="Describe the item's condition..."
-                rows={4}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2D2D2D]"
+                rows={3}
+                className="h-24 w-full resize-none px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2D2D2D]"
                 maxLength={2000}
               />
               <p className="text-xs text-gray-500 mt-1">{formData.description.length}/2000</p>

@@ -1,10 +1,11 @@
+import { pointsTradeStatus } from './pointsTradeStatus';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import SideNav from '../../components/SideNav';
 import CartModal from '../cart';
 import axiosInstance from '../../configs/axiosInstance';
 import { useAuth } from '../../context/AuthContext';
-import toast from 'react-hot-toast';
+import { tradeNotice, tradeDialog, tradeDate } from './tradeTheme';
 import {
   IoChevronBack,
   IoCashOutline,
@@ -60,30 +61,38 @@ const TradeDetailPage = () => {
   const [cartOpen, setCartOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
+  const [advancing, setAdvancing] = useState(false);
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
     fetchTradeDetail();
     fetchMessages();
+    const timer = window.setInterval(() => {
+      fetchTradeDetail(true);
+      fetchMessages();
+    }, 5000);
+    return () => window.clearInterval(timer);
   }, [tradeId]);
 
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
-  const fetchTradeDetail = async () => {
-    setLoading(true);
+  const fetchTradeDetail = async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       const response = await axiosInstance.get(`/c2c/trades/${tradeId}`);
       // Handle both response.data and response.data.data patterns
       setTrade(response.data?.data || response.data);
     } catch (error) {
       console.error('Error fetching trade:', error);
-      toast.error(error.response?.data?.message || 'Failed to load trade details');
-      navigate('/modattach/marketplace/my-trades');
+      if (!quiet) {
+        tradeNotice(error.response?.data?.message || 'Failed to load trade details');
+        navigate('/modattach/marketplace/my-trades');
+      }
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   };
 
@@ -119,7 +128,7 @@ const TradeDetailPage = () => {
       setNewMessage('');
     } catch (error) {
       console.error('Error sending message:', error);
-      toast.error('Failed to send message');
+      tradeNotice('Failed to send message');
     } finally {
       setSending(false);
     }
@@ -136,85 +145,103 @@ const TradeDetailPage = () => {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       
-      toast.success('Payment proof submitted successfully');
+      tradeNotice('Payment proof submitted successfully');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error submitting payment:', error);
-      toast.error(error.response?.data?.message || 'Failed to submit payment proof');
+      tradeNotice(error.response?.data?.message || 'Failed to submit payment proof');
     }
   };
 
   const handleConfirmPayment = async () => {
     try {
       await axiosInstance.post(`/c2c/trades/${tradeId}/confirm-payment`);
-      toast.success('Payment confirmed');
+      tradeNotice('Payment confirmed');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error confirming payment:', error);
-      toast.error('Failed to confirm payment');
+      tradeNotice('Failed to confirm payment');
     }
   };
 
   const handleUpdateShipping = async (trackingNumber) => {
     try {
       await axiosInstance.post(`/c2c/trades/${tradeId}/ship`, { trackingNumber });
-      toast.success('Item marked as shipped');
+      tradeNotice('Item marked as shipped');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error marking as shipped:', error);
-      toast.error('Failed to mark as shipped');
+      tradeNotice('Failed to mark as shipped');
     }
   };
 
   const handleConfirmDelivery = async () => {
-    if (!confirm('Have you received the item in good condition?')) return;
+    if (!await tradeDialog('Have you received the item in good condition?')) return;
 
     try {
       await axiosInstance.post(`/c2c/trades/${tradeId}/confirm-delivery`);
-      toast.success('Delivery confirmed');
+      tradeNotice('Delivery confirmed');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error confirming delivery:', error);
-      toast.error('Failed to confirm delivery');
+      tradeNotice('Failed to confirm delivery');
     }
   };
 
   const handleCompleteTrade = async () => {
     try {
       await axiosInstance.post(`/c2c/trades/${tradeId}/complete`);
-      toast.success('Trade completed successfully!');
+      tradeNotice('Trade completed successfully!');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error completing trade:', error);
-      toast.error('Failed to complete trade');
+      tradeNotice('Failed to complete trade');
     }
   };
 
   const handleCancelTrade = async () => {
-    const reason = prompt('Please provide a reason for cancelling this trade:');
+    const reason = (await tradeDialog('Please provide a reason for cancelling this trade:', { input: true }));
     if (!reason || !reason.trim()) return;
 
     try {
       await axiosInstance.post(`/c2c/trades/${tradeId}/cancel`, { reason });
-      toast.success('Trade cancelled');
+      tradeNotice('Trade cancelled');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error cancelling trade:', error);
-      toast.error('Failed to cancel trade');
+      tradeNotice('Failed to cancel trade');
     }
   };
 
   const handleDisputeTrade = async () => {
-    const reason = prompt('Please provide a reason for the dispute:');
+    const reason = (await tradeDialog('Please provide a reason for the dispute:', { input: true }));
     if (!reason) return;
 
     try {
       await axiosInstance.post(`/c2c/trades/${tradeId}/dispute`, { reason });
-      toast.success('Dispute filed successfully');
+      tradeNotice('Dispute filed successfully');
       fetchTradeDetail();
     } catch (error) {
       console.error('Error filing dispute:', error);
-      toast.error('Failed to file dispute');
+      tradeNotice('Failed to file dispute');
+    }
+  };
+
+  const advanceProgress = async (action) => {
+    if (action === 'pay' && !await tradeDialog(`Hold ${trade.agreedPrice} Loyalty Points for this trade?`)) return;
+    if (action === 'receive' && !await tradeDialog('Confirm you received and inspected the item?')) return;
+    if (action === 'cancel' && !await tradeDialog('Cancel the unpaid reservation?')) return;
+    const reason = action === 'dispute' ? (await tradeDialog('Describe the issue with the item you received:', { input: true }))?.trim() : undefined;
+    if (action === 'dispute' && !reason) return;
+    setAdvancing(true);
+    try {
+      await axiosInstance.post(`/c2c/trades/${tradeId}/progress`, { action, reason });
+      tradeNotice('Trade Progress updated');
+    } catch (error) {
+      tradeNotice(error.response?.data?.message || 'Could not update Trade Progress');
+    } finally {
+      await Promise.all([fetchTradeDetail(true), fetchMessages()]);
+      setAdvancing(false);
     }
   };
 
@@ -227,7 +254,21 @@ const TradeDetailPage = () => {
   };
 
   const getStatusTimeline = () => {
+    if (trade?.paymentMethod === 'OTHER') {
+      return (
+        <section>
+          <h3 className="mb-2 text-lg font-semibold">Reservation</h3>
+          <p className="text-sm text-gray-600">
+            {trade.status === 'CANCELLED' ? 'Reservation released.' : 'Item reserved without payment.'}
+          </p>
+        </section>
+      );
+    }
+
     const currentIndex = STATUS_FLOW.indexOf(trade?.status);
+    const points = Boolean(trade?.reservationExpiresAt);
+    if (points && trade.status === 'CANCELLED') return <p>{trade.disputeResolvedAt ? 'Penalty accepted. Points returned to the buyer.' : 'Reservation cancelled. No Points were charged.'}</p>;
+    if (points && trade.status === 'DISPUTED') return <p>Penalty Request pending. Points remain held for Admin review.</p>;
     
     return (
       <div className="mb-6">
@@ -259,9 +300,9 @@ const TradeDetailPage = () => {
                 </div>
                 <div className="flex-1 pb-4">
                   <p className={`text-sm font-medium ${isCompleted ? 'text-gray-900' : 'text-gray-500'}`}>
-                    {config.label}
+                    {points ? pointsTradeStatus[status] : config.label}
                   </p>
-                  {isCurrent && ACTION_PROMPTS[userRole]?.[status] && (
+                  {!points && isCurrent && ACTION_PROMPTS[userRole]?.[status] && (
                     <p className="text-xs text-gray-600 mt-1">
                       {ACTION_PROMPTS[userRole][status]}
                     </p>
@@ -305,7 +346,7 @@ const TradeDetailPage = () => {
               <span>Back to My Trades</span>
             </button>
             <span className={`px-4 py-2 ${statusConfig.bg} ${statusConfig.text} rounded-full text-sm font-medium`}>
-              {statusConfig.label}
+              {trade.reservationExpiresAt ? pointsTradeStatus[trade.status] : statusConfig.label}
             </span>
           </div>
         </div>
@@ -316,20 +357,20 @@ const TradeDetailPage = () => {
             <div className="p-6 space-y-6">
               {/* Listing Info */}
               <div>
-                <h3 className="font-semibold text-lg mb-3">Item Details</h3>
+                <h3 className="font-semibold text-lg mb-3 text-[#434237]">Item Details</h3>
                 <div className="space-y-3">
                   <img
                     src={trade?.listing?.images?.[0]?.imageUrl || '/placeholder.jpg'}
                     alt={trade?.listing?.clothes?.name || trade?.listing?.title}
                     className="w-full h-48 object-cover rounded-lg"
                   />
-                  <h4 className="font-semibold text-[#2D2D2D]">
+                  <h4 className="font-semibold text-[#434237]">
                     {trade?.listing?.clothes?.name || trade?.listing?.title || 'Item'}
                   </h4>
                   <div className="flex items-center gap-2">
-                    <IoCashOutline size={20} className="text-green-600" />
+                    <IoCashOutline size={20} className="text-[#434237]" />
                     <span className="text-2xl font-bold text-[#2D2D2D]">
-                      ₫{(trade?.agreedPrice || trade?.offeredPrice)?.toLocaleString()}
+                      {Number(trade.agreedPrice).toLocaleString()} {trade.reservationExpiresAt ? 'Points' : 'VND (legacy)'}
                     </span>
                   </div>
                 </div>
@@ -367,7 +408,7 @@ const TradeDetailPage = () => {
                     <div>
                       <p className="text-sm text-gray-600">Method</p>
                       <p className="font-semibold">
-                        {trade.paymentMethod === 'CASH_ON_DELIVERY' ? 'Cash on Delivery (COD)' : trade.paymentMethod}
+                        {trade.reservationExpiresAt ? 'Loyalty Points' : trade.paymentMethod === 'OTHER' ? 'Reservation only (no payment)' : trade.paymentMethod === 'CASH_ON_DELIVERY' ? 'Cash on Delivery (COD)' : trade.paymentMethod}
                       </p>
                     </div>
                     {trade.paymentProof && (
@@ -411,19 +452,40 @@ const TradeDetailPage = () => {
                 </div>
               )}
 
-              {/* Action Buttons */}
-              <div className="border-t pt-4 space-y-2">
+              {trade.reservationExpiresAt && (
+                <section className="border-t pt-4 space-y-3">
+                  {trade.status === 'PAYMENT_PENDING' && (
+                    <p className="text-sm">Pay before {tradeDate(trade.reservationExpiresAt)}.</p>
+                  )}
+                  {trade.status === 'DELIVERED' && <p className="text-sm">Waiting for Admin to release Points.</p>}
+                  {trade.disputeReason && <p className="break-words text-sm">Penalty reason: {trade.disputeReason}</p>}
+                  {trade.resolutionNote && <p className="text-sm">{trade.resolutionNote}</p>}
+                  {[
+                    ['pay', 'Pay with Points', userRole === 'buyer' && trade.status === 'PAYMENT_PENDING'],
+                    ['ship', 'Mark as shipped', userRole === 'seller' && trade.status === 'PAYMENT_CONFIRMED'],
+                    ['receive', 'Confirm received', userRole === 'buyer' && trade.status === 'SHIPPING'],
+                    ['dispute', 'Penalty Request', userRole === 'buyer' && trade.status === 'SHIPPING'],
+                    ['cancel', 'Cancel reservation', trade.status === 'PAYMENT_PENDING']
+                  ].filter(([, , visible]) => visible).map(([action, label]) => (
+                    <button key={action} disabled={advancing} onClick={() => advanceProgress(action)}
+                      className="w-full rounded-lg bg-[#434237] px-4 py-2 font-medium text-white disabled:opacity-50">
+                      {label}
+                    </button>
+                  ))}
+                </section>
+              )}
+              {!trade.reservationExpiresAt && <div className="border-t pt-4 space-y-2">
                 {/* Buyer Actions */}
-                {userRole === 'buyer' && trade?.status === 'INITIATED' && (
+                {userRole === 'buyer' && trade?.status === 'INITIATED' && trade.paymentMethod !== 'OTHER' && (
                   <div className="space-y-3">
                     <p className="text-sm font-medium text-gray-700">Upload Payment Proof:</p>
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files[0];
                         if (file) {
-                          if (confirm('Submit this payment proof?')) {
+                          if (await tradeDialog('Submit this payment proof?')) {
                             handlePaymentAction(file);
                           }
                         }
@@ -476,8 +538,8 @@ const TradeDetailPage = () => {
 
                 {userRole === 'seller' && trade?.status === 'PAYMENT_CONFIRMED' && (
                   <button
-                    onClick={() => {
-                      const tracking = prompt('Enter tracking number (optional):');
+                    onClick={async () => {
+                      const tracking = (await tradeDialog('Enter tracking number (optional):', { input: true }));
                       handleUpdateShipping(tracking || '');
                     }}
                     className="w-full px-4 py-2 bg-[#2D2D2D] text-white rounded-lg hover:bg-[#3D3D3D] transition-colors"
@@ -487,7 +549,7 @@ const TradeDetailPage = () => {
                 )}
 
                 {/* Common Actions */}
-                {['INITIATED', 'PAYMENT_PENDING', 'PAYMENT_CONFIRMED'].includes(trade?.status) && (
+                {trade?.status === 'INITIATED' && (
                   <button
                     onClick={handleCancelTrade}
                     className="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
@@ -496,7 +558,7 @@ const TradeDetailPage = () => {
                   </button>
                 )}
 
-                {['SHIPPING', 'DELIVERED'].includes(trade?.status) && (
+                {trade?.status === 'DELIVERED' && (
                   <button
                     onClick={handleDisputeTrade}
                     className="w-full px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors flex items-center justify-center gap-2"
@@ -505,7 +567,7 @@ const TradeDetailPage = () => {
                     Open Dispute
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
           </div>
 
@@ -549,7 +611,7 @@ const TradeDetailPage = () => {
                         </div>
                         <div className="flex items-center gap-1 mt-1 text-xs text-gray-500">
                           <IoTimeOutline size={12} />
-                          <span>{new Date(message.createdAt).toLocaleTimeString()}</span>
+                          <span>{tradeDate(message.createdAt)}</span>
                         </div>
                       </div>
                     </div>
