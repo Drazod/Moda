@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import { catalogVariant, catalogRepresentatives, colourLabel, isDiscoverable, isOfferedColour, productDescription, productMaterials } from "../utils/catalogVariants";
+import "./productColourTransition.css";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Header from "../components/header";
 import Footer from "../components/footer";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import axiosInstance from "../configs/axiosInstance";
 import { useCart, showCartNotice } from "../context/CartContext";
 import FulfillmentOptions from "../components/FulfillmentOptions";
@@ -19,6 +21,7 @@ const ProductDetail = () => {
   // HOOKS & STATE
   // ============================================================================
   const location = useLocation();
+  const navigate = useNavigate();
   const searchParams = new URLSearchParams(location.search);
   const productId = searchParams.get("id");
   const { addToCart, items } = useCart();
@@ -27,6 +30,8 @@ const ProductDetail = () => {
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const slideDirection = useRef(1);
 
   // Selection State
   const [selectedColor, setSelectedColor] = useState("");
@@ -46,7 +51,7 @@ const ProductDetail = () => {
   const [ratingStats, setRatingStats] = useState({ averageRating: 0, totalReviews: 0 });
 
   // Related Products State
-  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [catalog, setCatalog] = useState([]);
   const [relatedLoading, setRelatedLoading] = useState(false);
   const [statsMap, setStatsMap] = useState({});
 
@@ -72,7 +77,17 @@ const ProductDetail = () => {
   }
   sizes = [...sizes].sort((a, b) => sizeRank(a) - sizeRank(b));
   const colors = product?.colors || [];
+  const variant = catalogVariant(product);
+  const siblings = variant ? catalog.filter(item => catalogVariant(item)?.family === variant.family && isOfferedColour(item)) : [];
+  const activeSiblingIndex = siblings.findIndex(item => String(item.id) === String(product?.id));
+  const variantFamily = variant?.family;
+  const relatedProducts = useMemo(() => catalogRepresentatives(catalog.filter(item =>
+    String(item.id) !== productId &&
+    (!variantFamily || catalogVariant(item)?.family !== variantFamily) &&
+    isDiscoverable(item)
+  )), [catalog, productId, variantFamily]);
 
+  const changingProduct = Boolean(product && String(product.id) !== productId);
   const maxAllowed = getMaxQtyAllowed();
   const isOutOfStock = maxAllowed <= 0;
 
@@ -86,10 +101,24 @@ const ProductDetail = () => {
       setLoading(false);
       return;
     }
+    const controller = new AbortController();
     setLoading(true);
+    setError(null);
+    setShowFulfillment(false);
+    setFulfillmentData(null);
     axiosInstance
-      .get(`/clothes/${productId}`)
-      .then((res) => {
+      .get(`/clothes/${productId}`, { signal: controller.signal })
+      .then(async (res) => {
+        const imageUrl = res.data.mainImg?.url;
+        if (imageUrl && catalogVariant(res.data)) {
+          const preview = new Image();
+          preview.src = imageUrl;
+          await preview.decode().catch(() => {});
+        }
+        if (controller.signal.aborted) return;
+        setQty(1);
+        setSelectedSize("");
+        setCurrentImageIndex(0);
         setProduct(res.data);
 
         // Sync size stock to localStorage for CartContext
@@ -117,7 +146,7 @@ const ProductDetail = () => {
         }
 
         // Set defaults
-        if (res.data.colors?.length) setSelectedColor(res.data.colors[0]);
+        setSelectedColor(catalogVariant(res.data)?.colour ?? res.data.colors?.[0] ?? "");
         if (res.data.sizes?.length) {
           const first = [...res.data.sizes].sort((a, b) =>
             sizeRank(typeof a === "object" ? a.label : a) -
@@ -127,17 +156,22 @@ const ProductDetail = () => {
         }
         setError(null);
       })
-      .catch(() => setError("Failed to load product"))
-      .finally(() => setLoading(false));
-  }, [productId]);
+      .catch(() => { if (!controller.signal.aborted) setError("Failed to load product"); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [productId, retry]);
 
   useEffect(() => {
     if (!productId) return;
 
+    const controller = new AbortController();
     const fetchComments = async () => {
       setCommentsLoading(true);
+      setComments([]);
+      setRatingStats({ averageRating: 0, totalReviews: 0 });
       try {
-        const response = await axiosInstance.get(`/comments/product/${productId}`);
+        const response = await axiosInstance.get(`/comments/product/${productId}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         if (response.data?.comments) {
           setComments(response.data.comments);
           setRatingStats(response.data.ratingStats || { averageRating: 0, totalReviews: 0 });
@@ -146,57 +180,27 @@ const ProductDetail = () => {
           setRatingStats({ averageRating: 0, totalReviews: 0 });
         }
       } catch {
+        if (controller.signal.aborted) return;
         setComments([]);
         setRatingStats({ averageRating: 0, totalReviews: 0 });
       } finally {
-        setCommentsLoading(false);
+        if (!controller.signal.aborted) setCommentsLoading(false);
       }
     };
 
     fetchComments();
+    return () => controller.abort();
   }, [productId]);
 
   useEffect(() => {
-    if (!productId) return;
-
-    const toArray = (data) => {
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data?.items)) return data.items;
-      if (Array.isArray(data?.data)) return data.data;
-      if (Array.isArray(data?.results)) return data.results;
-      if (Array.isArray(data?.clothes)) return data.clothes;
-      return [];
-    };
-
-    let cancelled = false;
-
-    const fetchAll = async () => {
-      setRelatedLoading(true);
-      try {
-        const res = await axiosInstance.get("/clothes/list");
-        const raw = toArray(res.data);
-
-        // Remove current product and de-duplicate
-        const arr = raw
-          .filter((p) => String(p?.id) !== String(productId))
-          .filter(
-            ((seen) => (p) =>
-              seen.has(String(p.id)) ? false : (seen.add(String(p.id)), true))(new Set())
-          );
-
-        if (!cancelled) setRelatedProducts(arr);
-      } catch {
-        if (!cancelled) setRelatedProducts([]);
-      } finally {
-        if (!cancelled) setRelatedLoading(false);
-      }
-    };
-
-    fetchAll();
-    return () => {
-      cancelled = true;
-    };
-  }, [productId]);
+    const controller = new AbortController();
+    setRelatedLoading(true);
+    axiosInstance.get("/clothes/list", { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted && Array.isArray(data)) setCatalog(data); })
+      .catch(() => { if (!controller.signal.aborted) setCatalog([]); })
+      .finally(() => { if (!controller.signal.aborted) setRelatedLoading(false); });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!relatedProducts?.length) return;
@@ -322,28 +326,41 @@ const ProductDetail = () => {
     setQty(safe);
   };
 
-  const handleNextImage = () => {
-    if (!imageUrls.length) return;
-    setCurrentImageIndex((i) => (i === imageUrls.length - 1 ? 0 : i + 1));
+  const selectVariant = (id, direction) => {
+    if (String(id) === productId) {
+      if (error) setRetry(value => value + 1);
+      return;
+    }
+    const index = siblings.findIndex(item => String(item.id) === productId);
+    const nextIndex = siblings.findIndex(item => item.id === id);
+    slideDirection.current = direction ?? (nextIndex < index ? -1 : 1);
+    const params = new URLSearchParams(location.search);
+    params.set("id", String(id));
+    navigate({ pathname: location.pathname, search: params.toString() });
   };
 
-  const handlePrevImage = () => {
-    if (!imageUrls.length) return;
-    setCurrentImageIndex((i) => (i === 0 ? imageUrls.length - 1 : i - 1));
+  const moveGallery = direction => {
+    if (siblings.length > 1) {
+      const index = siblings.findIndex(item => String(item.id) === productId);
+      const next = index < 0 ? (direction > 0 ? 0 : siblings.length - 1) : (index + direction + siblings.length) % siblings.length;
+      selectVariant(siblings[next].id, direction);
+    } else if (imageUrls.length > 1) {
+      setCurrentImageIndex(index => (index + direction + imageUrls.length) % imageUrls.length);
+    }
   };
 
   // ============================================================================
   // RENDER
   // ============================================================================
 
-  if (loading) {
+  if (!product && loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <span className="text-xl">Loading product...</span>
       </div>
     );
   }
-  if (error) {
+  if (!product && error) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <span className="text-xl text-red-500">{error}</span>
@@ -362,20 +379,43 @@ const ProductDetail = () => {
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5 px-4 sm:px-12 mx-auto">
           {/* LEFT – Images */}
           <div className="min-w-0">
-            <div className="relative w-full flex items-center justify-center">
+            <div className={`relative w-full flex items-center justify-center overflow-hidden ${variant ? "aspect-[3/4] max-h-[72vh]" : ""}`}>
+              {activeSiblingIndex >= 0 && (
+                <div className="product-colour-backdrop" aria-hidden="true">
+                  {siblings.map((item, index) => {
+                    const distance = (index - activeSiblingIndex + siblings.length) % siblings.length;
+                    const offset = distance > siblings.length / 2 ? distance - siblings.length : distance;
+                    const image = item.mainImg?.url;
+                    if (!image) return null;
+                    return (
+                      <img key={item.id} src={image} alt="" decoding="async"
+                        className="product-colour-backdrop-image"
+                        style={{
+                          "--colour-depth-offset": `${offset * 35}%`,
+                          "--colour-depth-opacity": offset === 0 ? 0 : 0.27 / Math.abs(offset),
+                          zIndex: siblings.length - Math.abs(offset),
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
               <img
+                key={`${product.id}:${currentImageIndex}`}
+                style={{ "--colour-slide-offset": `${slideDirection.current * 14}%` }}
                 src={imageUrls[currentImageIndex]}
-                alt="Product Main"
-                className="w-[80%] h-auto max-h-[72vh] object-contain"
+                alt={product.name}
+                className={`w-[80%] max-h-[72vh] object-contain ${variant ? "relative z-[8] h-full product-colour-slide" : "h-auto"}`}
               />
 
               {/* Chevron buttons */}
               <button
-                onClick={handlePrevImage}
-                aria-label="Previous image"
+                onClick={() => moveGallery(-1)}
+                disabled={siblings.length < 2 && imageUrls.length < 2}
+                aria-label={siblings.length > 1 ? "Previous colour" : "Previous image"}
                 className="absolute left-4 top-1/2 -translate-y-1/2 z-10
                            h-10 w-10 flex items-center justify-center rounded-full
-                           text-[#353535] hover:text-black transition"
+                           text-[#353535] hover:text-black transition disabled:hidden"
               >
                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
@@ -383,11 +423,12 @@ const ProductDetail = () => {
               </button>
 
               <button
-                onClick={handleNextImage}
-                aria-label="Next image"
+                onClick={() => moveGallery(1)}
+                disabled={siblings.length < 2 && imageUrls.length < 2}
+                aria-label={siblings.length > 1 ? "Next colour" : "Next image"}
                 className="absolute right-4 top-1/2 -translate-y-1/2 z-10
                            h-10 w-10 flex items-center justify-center rounded-full
-                           text-[#353535] hover:text-black transition"
+                           text-[#353535] hover:text-black transition disabled:hidden"
               >
                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -444,16 +485,16 @@ const ProductDetail = () => {
             </div>
 
             {activeTab === "description" && (
-              <p className="mt-4">{product.description}</p>
+              <p className="mt-4">{productDescription(product)}</p>
             )}
             {activeTab === "materials" && (
               <p className="mt-4">
-                {product.material || "Material details are being verified."}
+                {productMaterials(product)}
               </p>
             )}
 
             {/* Colors */}
-            {colors.length > 0 && (
+            {!variant && colors.length > 0 && (
               <div className="mt-4">
                 <p className="text-black font-semibold">
                   Product color: <span>{selectedColor}</span>
@@ -472,6 +513,28 @@ const ProductDetail = () => {
                   ))}
                 </div>
               </div>
+            )}
+
+            {variant && (
+              <fieldset className="mt-4">
+                <legend className="text-black font-semibold">Product Colour</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(siblings.length ? siblings : [product]).map(item => {
+                    const label = colourLabel(catalogVariant(item).colour);
+                    const selected = String(item.id) === String(product.id);
+                    return (
+                      <button key={item.id} type="button" aria-pressed={selected}
+                        onClick={() => selectVariant(item.id)}
+                        className={`rounded border px-4 py-2 ${selected ? "border-[#434237] bg-[#434237] text-white" : "border-gray-300 bg-[#F5F5F5]/50 text-black"}`}>
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {changingProduct && error && <p role="alert" className="mt-2 text-sm text-[#434237]">
+                  Could not load this colour. Select it again to retry.
+                </p>}
+              </fieldset>
             )}
 
             {/* Sizes */}
@@ -549,6 +612,7 @@ const ProductDetail = () => {
               <div className="mt-6 flex gap-2">
                 <button
                   className="w-full min-h-14 py-3 px-5 rounded-lg border border-[#434237] font-medium transition text-white bg-[#434237] shadow-md hover:bg-[#353535] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  disabled={changingProduct}
                   onClick={() => setShowFulfillment(true)}
                 >
                   Pick up at Store
@@ -557,7 +621,7 @@ const ProductDetail = () => {
             )}
 
             {/* Fulfillment Options Panel */}
-            {showFulfillment && !isOutOfStock && (
+            {showFulfillment && !changingProduct && !isOutOfStock && (
               <div className=" mx-auto max-w-5xl ">
                 <FulfillmentOptions
                   initialMethod="pickup"
@@ -618,6 +682,7 @@ const ProductDetail = () => {
             {!isOutOfStock && !showFulfillment && (
               <button
                 className="mt-3 min-h-14 py-3 px-5 w-full rounded-lg border border-[#434237] font-medium transition text-[#434237] bg-transparent hover:bg-[#efe5d6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                disabled={changingProduct}
                 onClick={async () => {
                   const sizeId = getSelectedSizeId();
                   const safeQty = Math.max(1, Math.min(qty, maxAllowed));
@@ -641,7 +706,7 @@ const ProductDetail = () => {
 
             {!isOutOfStock && !showFulfillment && (
               <div className="mt-4 flex items-center gap-2 text-sm text-[#434237]">
-                <ShareProductButton product={product} /><span>Share with friends</span>
+                {!changingProduct && <ShareProductButton product={product} />}<span>Share with friends</span>
               </div>
             )}
 
@@ -803,7 +868,7 @@ const ProductDetail = () => {
                   aria-disabled={!canLeft}
                   className={`hidden md:flex absolute -left-2 top-1/2 -translate-y-1/2 z-10
                               h-10 w-10 items-center justify-center rounded-full
-                              text-[#353535] hover:text-black transition
+                              text-[#353535] hover:text-black transition disabled:hidden
                               ${canLeft ? "opacity-100" : "opacity-40 pointer-events-none"}`}
                 >
                   <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2">
@@ -817,7 +882,7 @@ const ProductDetail = () => {
                   aria-disabled={!canRight}
                   className={`hidden md:flex absolute -right-2 top-1/2 -translate-y-1/2 z-10
                               h-10 w-10 items-center justify-center rounded-full
-                              text-[#353535] hover:text-black transition
+                              text-[#353535] hover:text-black transition disabled:hidden
                               ${canRight ? "opacity-100" : "opacity-40 pointer-events-none"}`}
                 >
                   <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2">

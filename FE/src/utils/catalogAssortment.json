@@ -1,0 +1,176 @@
+{
+  "retiredFamilies": [
+    "13591_00",
+    "05156_00",
+    "08907_00",
+    "02016_00",
+    "09193_00",
+    "13523_00",
+    "02278_00",
+    "02902_00",
+    "05544_00",
+    "09720_00",
+    "07475_00",
+    "13456_00",
+    "00463_00",
+    "12233_00",
+    "02448_00",
+    "13488_00",
+    "01755_00",
+    "06769_00",
+    "09165_00",
+    "06893_00",
+    "07726_00",
+    "02424_00",
+    "09967_00",
+    "02004_00",
+    "04260_00",
+    "03745_00",
+    "06675_00",
+    "06956_00",
+    "00592_00",
+    "00714_00"
+  ],
+  "colours": {
+    "03073_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "purple"
+    ],
+    "09949_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "green"
+    ],
+    "11401_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "orange"
+    ],
+    "10485_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "brown"
+    ],
+    "09967_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "brown"
+    ],
+    "02004_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "green"
+    ],
+    "00428_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "yellow"
+    ],
+    "04260_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "orange"
+    ],
+    "06956_00": [
+      "blue",
+      "black",
+      "pink",
+      "white",
+      "green"
+    ],
+    "14531_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "green"
+    ],
+    "03493_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "brown"
+    ],
+    "03527_00": [
+      "red",
+      "blue",
+      "black",
+      "white",
+      "orange"
+    ],
+    "02304_00": [
+      "orange",
+      "brown",
+      "purple",
+      "white",
+      "green"
+    ],
+    "02783_00": [
+      "blue",
+      "white",
+      "green",
+      "brown",
+      "purple"
+    ],
+    "04430_00": [
+      "brown",
+      "white",
+      "green",
+      "purple",
+      "black"
+    ],
+    "06354_00": [
+      "blue",
+      "brown",
+      "green",
+      "white",
+      "black"
+    ],
+    "11050_00": [
+      "brown",
+      "green",
+      "white",
+      "black",
+      "blue"
+    ],
+    "05966_00": [
+      "yellow",
+      "orange",
+      "brown",
+      "green",
+      "white"
+    ],
+    "00592_00": [
+      "red",
+      "brown",
+      "black",
+      "blue",
+      "white"
+    ],
+    "00714_00": [
+      "green",
+      "white",
+      "purple",
+      "black",
+      "brown"
+    ]
+  }
+}

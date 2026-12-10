@@ -1,5 +1,6 @@
+import { catalogRepresentatives, isDiscoverable, shopProductName, sortByColourCoverage } from "../utils/catalogVariants";
 import React, { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../components/header";
 import Footer from "../components/footer";
 import middle from "../assets/store/middle.png";
@@ -36,6 +37,11 @@ const FashionTemplate = () => {
   // Search State
   const [searchTerm, setSearchTerm] = useState("");
   const [isAiSearchMode, setIsAiSearchMode] = useState(false);
+  const [aiProducts, setAiProducts] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(false);
+  const query = searchTerm.trim();
+  const useAiResults = isAiSearchMode && Boolean(query);
 
   // Data State
   const [products, setProducts] = useState([]);
@@ -75,12 +81,38 @@ const FashionTemplate = () => {
     fetchProducts();
   }, []);
 
+  useEffect(() => {
+    if (!useAiResults) return;
+
+    const controller = new AbortController();
+    setAiLoading(true);
+    setAiError(false);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await axiosInstance.post('/search/semantic-search', { query }, {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setAiProducts(res.data);
+      } catch {
+        if (!controller.signal.aborted) setAiError(true);
+      } finally {
+        if (!controller.signal.aborted) setAiLoading(false);
+      }
+    }, 800);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, useAiResults]);
+
   // ============================================================================
   // COMPUTED VALUES
   // ============================================================================
-  const filteredProducts = products.filter((product) => {
+  const filteredProducts = sortByColourCoverage(catalogRepresentatives((useAiResults && !aiError ? aiProducts : products).filter((product) => {
+    if (!isDiscoverable(product)) return false;
     // Text search (skip if AI mode)
-    if (!isAiSearchMode && searchTerm && !product.name.toLowerCase().includes(searchTerm.toLowerCase())) {
+    if ((!useAiResults || aiError) && query && !product.name.toLowerCase().includes(query.toLowerCase())) {
       return false;
     }
 
@@ -117,7 +149,7 @@ const FashionTemplate = () => {
     }
 
     return true;
-  });
+  })), products);
 
   // ============================================================================
   // UTILITY FUNCTIONS
@@ -139,34 +171,6 @@ const FashionTemplate = () => {
       ...prev,
       [section]: !prev[section],
     }));
-  };
-
-  const performAiSearch = async (query) => {
-    if (!query.trim()) return;
-
-    setLoading(true);
-    setError("");
-    try {
-      const res = await axiosInstance.post('/search/semantic-search', { query });
-      setProducts(res.data);
-    } catch (err) {
-      setError("AI search failed. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSearchChange = (e) => {
-    const value = e.target.value;
-    setSearchTerm(value);
-
-    if (isAiSearchMode && value) {
-      // Debounce AI search
-      clearTimeout(window.aiSearchTimeout);
-      window.aiSearchTimeout = setTimeout(() => {
-        performAiSearch(value);
-      }, 800);
-    }
   };
 
   // ============================================================================
@@ -323,7 +327,9 @@ const FashionTemplate = () => {
             <div>
               <h3 className="font-normal text-sm mb-2 text-[#434237]">Categories</h3>
               <div className="space-y-0">
-                {categories.slice(1).map((category, index) => (
+                {categories.slice(1).filter(category => products.some(product =>
+                  product.category?.name === category && isDiscoverable(product)
+                )).map((category, index) => (
                   <button
                     key={index}
                     onClick={() => handleCategoryClick(category)}
@@ -376,12 +382,11 @@ const FashionTemplate = () => {
                       placeholder={isAiSearchMode ? "AI Search..." : "Search"}
                       className="bg-transparent text-gray-700  focus:outline-none w-48 ml-2 text-sm"
                       value={searchTerm}
-                      onChange={handleSearchChange}
+                      onChange={(event) => setSearchTerm(event.target.value)}
                     />
                     <button
                       onClick={() => {
                         setIsAiSearchMode(!isAiSearchMode);
-                        setSearchTerm("");
                       }}
                       className={`ml-2 px-2 py-1 text-xl transition-colors rounded-full ${
                         isAiSearchMode 
@@ -464,9 +469,13 @@ const FashionTemplate = () => {
               </div>
             </div>
 
+            {useAiResults && aiError && (
+              <p role="status" className="mb-4">AI search unavailable. Showing product-name matches.</p>
+            )}
+
             {/* Product Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              {loading ? (
+              {(loading || (useAiResults && aiLoading)) ? (
                 <div className="col-span-4 text-center text-xl text-gray-500 py-12">Loading...</div>
               ) : error ? (
                 <div className="col-span-4 text-center text-xl text-red-500 py-12">{error}</div>
@@ -486,8 +495,9 @@ const FashionTemplate = () => {
                     >
                       <img
                         src={product.mainImg?.url || product.image || ''}
-                        alt={product.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        alt={shopProductName(product)}
+                        loading="lazy"
+                        className={`w-full h-full ${["Pants", "Shorts"].includes(product.category?.name) ? "object-contain bg-[#f2f2f2]" : "object-cover"} group-hover:scale-105 transition-transform duration-300`}
                       />
                       
                       {/* Virtual Try-On Button - appears on hover */}
@@ -507,7 +517,7 @@ const FashionTemplate = () => {
                     {/* Product Info */}
                     <div className="space-y-1">
                       <h3 className="text-sm font-normal text-gray-800 group-hover:underline">
-                        {product.name}
+                        <Link to={`/product?id=${product.id}`}>{shopProductName(product)}</Link>
                       </h3>
                       <p className="text-sm text-gray-600">
                         {formatVND(product.price)}
