@@ -1,3 +1,4 @@
+import { listingBlockReason } from '../services/c2cEligibility.services';
 import { Request, Response } from 'express';
 import { c2cListingService } from '../services/c2cListing.services';
 import { ClothesCondition, ListingStatus } from '@prisma/client';
@@ -97,6 +98,16 @@ export const c2cListingController = {
         });
       }
 
+      // Check before uploading photos; the same rule is checked again in the DB transaction below.
+      const candidate = await prisma.inventory.findFirst({
+        where: { userId, clothesId: Number(clothesId), sizeId: Number(sizeId),
+          id: inventoryId == null ? undefined : Number(inventoryId), quantity: { gt: 0 } },
+        orderBy: [{ acquiredAt: 'asc' }, { id: 'asc' }]
+      });
+      if (!candidate) return res.status(400).json({ message: 'This item is no longer available in your inventory.' });
+      const blockReason = await listingBlockReason(prisma, candidate);
+      if (blockReason) return res.status(400).json({ message: blockReason });
+
       const uploadedImages = await Promise.all(
         files.map(async (file: Express.Multer.File, index: number) => {
           const imageName = Date.now() + "_" + file.originalname;
@@ -112,57 +123,15 @@ export const c2cListingController = {
         const origin = await tx.inventory.findFirst({
           where: {
             userId, clothesId: Number(clothesId), sizeId: Number(sizeId),
-            id: inventoryId == null ? undefined : Number(inventoryId),
+            id: candidate.id,
             quantity: { gt: 0 }
           },
           orderBy: [{ acquiredAt: 'asc' }, { id: 'asc' }]
         });
         if (!origin) throw new Error('This item is no longer available in your inventory.');
 
-        if (origin.source === 'STORE') {
-          const transactionId = Number(origin.sourceReference);
-          if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
-            throw new Error('Cannot verify the original store order.');
-          }
-
-          const receivedLines = await tx.transactionDetail.findMany({
-            where: {
-              transactionId,
-              transaction: { userId },
-              clothesId: origin.clothesId,
-              sizeId: origin.sizeId,
-              shipping: {
-                State: 'COMPLETE',
-                OR: [{ type: 'PICKUP' }, { type: 'SHIP', receiptConfirmedAt: { not: null } }]
-              }
-            },
-            select: { quantity: true, refundedQuantity: true }
-          });
-          const owned = receivedLines.reduce((sum, line) => sum + line.quantity - line.refundedQuantity, 0);
-          const alreadyAllocated = await tx.c2CListing.count({
-            where: { inventoryOriginId: origin.id, status: { in: ['ACTIVE', 'RESERVED', 'SOLD'] } }
-          });
-          const pendingReturn = await tx.refund.count({
-            where: {
-              transactionDetail: { transactionId, clothesId: origin.clothesId, sizeId: origin.sizeId },
-              status: { in: ['REQUESTED', 'AWAITING_APPROVAL', 'APPROVED'] }
-            }
-          });
-          if (owned <= alreadyAllocated || pendingReturn) {
-            throw new Error('Only received items without a pending return can be listed.');
-          }
-        } else {
-          const completedTrade = await tx.c2CTrade.findFirst({
-            where: {
-              id: origin.sourceReference ?? '',
-              buyerId: userId,
-              status: 'COMPLETED',
-              listing: { clothesId: origin.clothesId, sizeId: origin.sizeId }
-            },
-            select: { id: true }
-          });
-          if (!completedTrade) throw new Error('Cannot verify the completed trade for this item.');
-        }
+        const reason = await listingBlockReason(tx, origin);
+        if (reason) throw new Error(reason);
 
         const reserved = await tx.inventory.updateMany({
           where: { id: origin.id, quantity: { gt: 0 } },

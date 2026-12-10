@@ -1,3 +1,5 @@
+import { listingBlockReason } from '../services/c2cEligibility.services';
+import { prisma } from '..';
 import { Request, Response } from 'express';
 import * as inventoryService from '../services/inventory.services';
 
@@ -10,6 +12,11 @@ export const getInventory = async (req: Request, res: Response) => {
     }
 
     const inventory = await inventoryService.getUserInventory(userId);
+    if (req.query.forListing === 'true') {
+      return res.status(200).json(await Promise.all(inventory.map(async item => ({
+        ...item, listingBlockReason: await listingBlockReason(prisma, item)
+      }))));
+    }
     res.status(200).json(inventory);
   } catch (error: any) {
     console.error('Error fetching inventory:', error);

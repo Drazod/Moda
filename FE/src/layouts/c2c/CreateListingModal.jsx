@@ -41,7 +41,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
     const fetchInventory = async () => {
       setLoadingInventory(true);
       try {
-        const response = await axiosInstance.get('/inventory/');
+        const response = await axiosInstance.get('/inventory/', { params: { forListing: true } });
         const inventoryData = Array.isArray(response.data) ? response.data : (response.data.data || []);
         setInventory(inventoryData);
       } catch (error) {
@@ -194,6 +194,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                             key={item.id}
                             type="button"
                             onClick={() => handleSelectInventoryItem(item)}
+                            disabled={Boolean(item.listingBlockReason)}
                             className="flex flex-col items-center gap-2 p-2 border border-gray-200 rounded-lg hover:border-[#2D2D2D] hover:bg-gray-50 transition-colors"
                           >
                             <div className="w-full aspect-square overflow-hidden rounded-md">
@@ -206,6 +207,7 @@ const CreateListingModal = ({ onClose, onSuccess }) => {
                             <p className="text-xs text-center text-gray-700 font-medium line-clamp-2">
                               {item.clothes?.name}
                             </p>
+                            {item.listingBlockReason && <span className="text-xs text-[#434237]">{item.listingBlockReason}</span>}
                             {item.size && (
                               <span className="text-xs text-gray-500">
                                 Size: {item.size.label}
