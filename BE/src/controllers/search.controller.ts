@@ -1,66 +1,106 @@
 import { Request, Response } from 'express';
-import { OpenAI } from 'openai';
-import { Pinecone } from '@pinecone-database/pinecone';
+import { createHash } from 'node:crypto';
+import { pipeline } from '@huggingface/transformers';
 import { prisma } from '..';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const pinecone = new Pinecone({ apiKey: process.env.PINECONE_API_KEY! });
-const index = pinecone.Index(process.env.PINECONE_INDEX!);
+const MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
+// Previous search used OpenAI embeddings (1536 dimensions) and Pinecone.
+// Keep its existing index for comparison; this local 384-dimension model cannot reuse those vectors.
+const SCORE_THRESHOLD = 0.45;
+const MAX_QUERY_LENGTH = 200;
 
-async function getEmbedding(text: string) {
-  const response = await openai.embeddings.create({
-    model: 'text-embedding-3-small',
-    input: text,
+// Broad shopping intents are merchandising cues, not product-name matches.
+const intentCategories = new Map<string, string[]>([
+  ['winter', ['Knitwear', 'Jackets', 'Long sleeves', 'Pants']],
+  ['autumn', ['Jackets', 'Long sleeves', 'Knitwear', 'Pants']],
+  ['summer', ['Shorts', 'T-shirts', 'Dresses', 'Blouses']],
+  ['spring', ['Blouses', 'Dresses', 'Long sleeves', 'Jackets']],
+  ['beach', ['Shorts', 'T-shirts', 'Dresses']],
+  ['events', ['Dresses', 'Blouses', 'Pants', 'Jackets']],
+  ['date', ['Dresses', 'Blouses', 'Knitwear', 'Pants']],
+  ['school', ['T-shirts', 'Pants', 'Long sleeves', 'Jackets']],
+  ['work', ['Pants', 'Blouses', 'Jackets', 'Long sleeves']],
+  ['relax', ['T-shirts', 'Knitwear', 'Shorts', 'Long sleeves']],
+]);
+const intentDescriptions = new Map<string, string>([
+  ['winter', 'Warm layers for cold weather'], ['autumn', 'Transitional layers for cool fall days'],
+  ['summer', 'Lightweight outfits for hot weather'], ['spring', 'Light layers for mild weather'],
+  ['beach', 'Casual clothes for a seaside holiday'], ['events', 'Dressy outfits for special occasions'],
+  ['date', 'Smart casual outfits for a date night'], ['school', 'Practical everyday campus outfits'],
+  ['work', 'Smart office outfits'], ['relax', 'Comfortable casual outfits for downtime'],
+]);
+
+function loadEncoder() {
+  return pipeline('feature-extraction', MODEL, { device: 'cpu', dtype: 'q8' });
+}
+let encoder: ReturnType<typeof loadEncoder> | undefined;
+let cache: { key: string; pending: Promise<number[][]> } | undefined;
+
+async function embed(input: string | string[]) {
+  encoder ??= loadEncoder().catch(error => {
+    encoder = undefined;
+    throw error;
   });
-  return response.data[0].embedding;
+  const model = await encoder;
+  return (await model(input, { pooling: 'mean', normalize: true })).tolist() as number[][];
+}
+
+async function catalogVectors(texts: string[]) {
+  const key = createHash('sha256').update(JSON.stringify(texts)).digest('hex');
+  if (cache?.key === key) return cache.pending;
+  const pending = (async () => {
+    const vectors: number[][] = [];
+    for (let start = 0; start < texts.length; start += 16) {
+      vectors.push(...await embed(texts.slice(start, start + 16)));
+    }
+    return vectors;
+  })();
+  cache = { key, pending };
+  try {
+    return await pending;
+  } catch (error) {
+    if (cache?.pending === pending) cache = undefined;
+    throw error;
+  }
 }
 
 export const semanticSearch = async (req: Request, res: Response) => {
-  const { query } = req.body;
-  if (!query) return res.status(400).json({ message: 'Query is required' });
+  const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+  if (!query || query.length > MAX_QUERY_LENGTH) {
+    return res.status(400).json({ message: 'Enter a search query of 1–200 characters.' });
+  }
+
+  if (!/^[a-z\d\p{P}\s]+$/iu.test(query) || !/[a-z]/i.test(query)) {
+    return res.status(400).json({ message: 'Enter your AI search in English.' });
+  }
 
   try {
-    const queryEmbedding = await getEmbedding(query);
-    const results = await index.query({
-      vector: queryEmbedding,
-      topK: 5,
-      includeMetadata: true,
-    });
-    // Set a score threshold (e.g., 0.75 for cosine similarity)
-    const SCORE_THRESHOLD = 0.35;
-    const filteredMatches = (results.matches || []).filter(match => match.score !== undefined && match.score >= SCORE_THRESHOLD);
-    
-    // Extract product IDs from search results (IDs are stored as Pinecone vector IDs)
-    const productIds = filteredMatches.map(match => 
-      parseInt(match.id)
-    ).filter(id => !isNaN(id));
-
-    if (productIds.length === 0) {
-      return res.status(200).json([]);
-    }
-
-    // Fetch full product details from database in the same format as clothesList
     const products = await prisma.clothes.findMany({
-      where: {
-        id: { in: productIds }
-      },
-      include: {
-        category: true,
-        mainImg: true,
-        extraImgs: true,
-        sizes: true,
-        features: true,
-      },
+      orderBy: { id: 'asc' },
+      include: { category: true, mainImg: true, extraImgs: true, sizes: true, features: true },
     });
+    if (products.length === 0) return res.json([]);
 
-    // Sort products by search relevance (maintain Pinecone order)
-    const sortedProducts = productIds.map(id => 
-      products.find(product => product.id === id)
-    ).filter(Boolean);
-
-    res.status(200).json(sortedProducts);
+    const texts = products.map(product => [
+      product.name, product.category.name,
+      product.material, product.information,
+      /^Demo .*variant\./i.test(product.description) ? '' : product.description,
+    ].filter(Boolean).join('. '));
+    const uniqueTexts = [...new Set(texts)];
+    const vectors = await catalogVectors(uniqueTexts);
+    const vectorByText = new Map(uniqueTexts.map((value, index) => [value, vectors[index]]));
+    const normalized = query.toLowerCase();
+    const intent = normalized === 'workl' ? 'work' : normalized;
+    const preferred = intentCategories.get(intent);
+    const [requested] = await embed(intentDescriptions.get(intent) ?? query);
+    const ranked = products.map((product, index) => {
+      const score = vectorByText.get(texts[index])!.reduce((sum, value, i) => sum + value * requested[i], 0);
+      return { product, score, tier: preferred?.indexOf(product.category.name) ?? -1 };
+    }).filter(result => preferred ? result.tier >= 0 : result.score >= SCORE_THRESHOLD)
+      .sort((a, b) => a.tier - b.tier || b.score - a.score || a.product.id - b.product.id);
+    return res.json(ranked.map(result => result.product));
   } catch (error) {
-    console.error('Semantic search error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Semantic search unavailable:', error instanceof Error ? error.name : 'UnknownError');
+    return res.status(503).json({ message: 'Semantic search is temporarily unavailable.' });
   }
 };
