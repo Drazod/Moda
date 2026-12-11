@@ -5,9 +5,10 @@ import { IoPersonAdd, IoChatbubble, IoSearchOutline, IoCloseCircle } from "react
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import CartModal from "../layouts/cart";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 export default function Header() {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('openCart') === '1');
   const [isMobile, setIsMobile] = useState(
     typeof window !== "undefined" ? window.innerWidth < 768 : false
@@ -43,12 +44,10 @@ export default function Header() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      // TODO: Implement search functionality
-      console.log("Searching for:", searchQuery);
-      // For now, just log the search query
-      // You can navigate to a search results page or filter products
-    }
+    const q = searchQuery.trim();
+    if (!q) return;
+    navigate({ pathname: "/store", search: new URLSearchParams({ q, focus: "search" }).toString() });
+    setSearchOpen(false);
   };
 
   const closeSearch = () => {

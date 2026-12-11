@@ -1,6 +1,6 @@
-import { catalogRepresentatives, isDiscoverable, shopProductName, sortByColourCoverage } from "../utils/catalogVariants";
+import { catalogRepresentatives, catalogVariant, isDiscoverable, shopProductName, sortByColourCoverage } from "../utils/catalogVariants";
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../components/header";
 import Footer from "../components/footer";
 import middle from "../assets/store/middle.png";
@@ -16,32 +16,84 @@ import axiosInstance from '../configs/axiosInstance';
 import { HiOutlineSparkles,HiSparkles } from "react-icons/hi2";
 import VirtualTryOn from '../components/VirtualTryOn';
 
+const sortOptions = [
+  ["best", "Best sellers"], ["price-up", "Price: low to high"],
+  ["price-down", "Price: high to low"], ["oldest", "Oldest"], ["newest", "Newest"],
+];
+const priceRanges = [[0, 200000], [201000, 300000], [301000, 400000], [401000, 500000]];
+const sizes = ["S", "M", "L", "XL", "2XL"];
+
+function ShopMenu({ label, options, selected, onSelect, openMenu, setOpenMenu, multiple = false }) {
+  const open = openMenu === label;
+
+  return (
+    <div className="relative" onBlur={event => {
+      if (open && !event.currentTarget.contains(event.relatedTarget)) setOpenMenu(null);
+    }} onKeyDown={event => {
+      if (open && event.key === "Escape") {
+        event.stopPropagation();
+        event.currentTarget.querySelector("button").focus();
+        setOpenMenu(null);
+      }
+    }}>
+      <button type="button" aria-expanded={open} aria-controls={`shop-${label}-options`}
+        onClick={() => setOpenMenu(open ? null : label)}
+        className={`flex min-h-10 items-center gap-2 rounded-full border px-3 font-semibold ${selected.some(value => value !== "" && value !== -1)
+          ? "border-[#434237] bg-[#434237] text-white"
+          : "border-[#BFAF92] text-[#434237] hover:bg-[#fffaf1]"}`}>
+        {label}{selected.some(value => value !== "" && value !== -1) ? ` (${selected.length})` : ""}<span aria-hidden="true">⌄</span>
+      </button>
+      <fieldset id={`shop-${label}-options`} hidden={!open}
+        className="absolute left-0 z-20 mt-2 w-max max-w-[70vw] space-y-1 rounded-xl border border-[#BFAF92] bg-[#fffaf1] p-2 text-[#434237] shadow-lg">
+        <legend className="sr-only">{label}</legend>
+        {options.map(([value, title]) => {
+          const checked = selected.includes(value);
+          return (
+            <label key={value} className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ${checked
+              ? "bg-[#E6DAC4] font-semibold" : "hover:bg-[#FAF5EA]"}`}>
+              <input type={multiple ? "checkbox" : "radio"} name={`shop-${label}`}
+                checked={checked} onChange={() => onSelect(value)} className="accent-[#434237]" />
+              {title}
+            </label>
+          );
+        })}
+      </fieldset>
+    </div>
+  );
+}
+
 const FashionTemplate = () => {
   // ============================================================================
   // HOOKS & STATE
   // ============================================================================
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { key: navigationKey } = useLocation();
+  const urlQuery = searchParams.get("q");
 
   // UI State
-  const [openSections, setOpenSections] = useState({});
   const [showVirtualTryOn, setShowVirtualTryOn] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   // Filter State
-  const [priceRange, setPriceRange] = useState([0, 1000000]);
+  const [openMenu, setOpenMenu] = useState(null);
+  const [sort, setSort] = useState("");
+  const [priceIndex, setPriceIndex] = useState(-1);
+  const priceRange = priceRanges[priceIndex];
   const [selectedCategory, setSelectedCategory] = useState("NEW");
   const [selectedSizes, setSelectedSizes] = useState([]);
   const [showOnlyAvailable, setShowOnlyAvailable] = useState(false);
 
   // Search State
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(urlQuery ?? "");
   const [isAiSearchMode, setIsAiSearchMode] = useState(false);
   const [aiProducts, setAiProducts] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(false);
   const query = searchTerm.trim();
-  const useAiResults = isAiSearchMode && Boolean(query);
+  const invalidAiQuery = isAiSearchMode && Boolean(query) &&
+    (!/^[a-z\d\p{P}\s]+$/iu.test(query) || !/[a-z]/i.test(query));
+  const useAiResults = isAiSearchMode && Boolean(query) && !invalidAiQuery;
 
   // Data State
   const [products, setProducts] = useState([]);
@@ -82,6 +134,16 @@ const FashionTemplate = () => {
   }, []);
 
   useEffect(() => {
+    setSearchTerm(urlQuery ?? "");
+    setIsAiSearchMode(false);
+    setSelectedCategory("NEW");
+    setPriceIndex(-1);
+    setSort("");
+    setOpenMenu(null);
+    setSelectedSizes([]);
+  }, [navigationKey, urlQuery]);
+
+  useEffect(() => {
     if (!useAiResults) return;
 
     const controller = new AbortController();
@@ -109,7 +171,7 @@ const FashionTemplate = () => {
   // ============================================================================
   // COMPUTED VALUES
   // ============================================================================
-  const filteredProducts = sortByColourCoverage(catalogRepresentatives((useAiResults && !aiError ? aiProducts : products).filter((product) => {
+  const matchingProducts = catalogRepresentatives((useAiResults && !aiError ? aiProducts : products).filter((product) => {
     if (!isDiscoverable(product)) return false;
     // Text search (skip if AI mode)
     if ((!useAiResults || aiError) && query && !product.name.toLowerCase().includes(query.toLowerCase())) {
@@ -118,14 +180,13 @@ const FashionTemplate = () => {
 
     // Category filter
     if (selectedCategory !== "NEW") {
-      const categoryName = product.category?.name?.toLowerCase() || "";
-      if (!categoryName.includes(selectedCategory.toLowerCase())) {
+      const categoryName = product.category?.name;
+      if (!categoryName?.toLowerCase().includes(selectedCategory.toLowerCase())) {
         return false;
       }
     }
 
-    // Price range filter
-    if (product.price < priceRange[0] || product.price > priceRange[1]) {
+    if (priceRange && (product.price < priceRange[0] || product.price > priceRange[1])) {
       return false;
     }
 
@@ -140,16 +201,27 @@ const FashionTemplate = () => {
       }
     }
 
-    // Availability filter
-    if (showOnlyAvailable) {
-      const totalStock = (product.sizes || []).reduce((sum, size) => sum + size.quantity, 0);
-      if (totalStock === 0) {
-        return false;
-      }
-    }
-
+    if (showOnlyAvailable && !(product.sizes || []).some(size => size.quantity > 0)) return false;
     return true;
-  })), products);
+  }));
+  const defaultProducts = useAiResults && !aiError ? matchingProducts : sortByColourCoverage(matchingProducts, products);
+  const salesByStyle = new Map();
+  if (sort === "best") {
+    for (const product of products) {
+      const style = catalogVariant(product)?.family ?? product.id;
+      salesByStyle.set(style, (salesByStyle.get(style) ?? 0) + (product.unitsSold ?? 0));
+    }
+  }
+  const sales = product => salesByStyle.get(catalogVariant(product)?.family ?? product.id) ?? 0;
+  const date = product => new Date(product.createdAt).getTime();
+  const comparators = {
+    best: (a, b) => sales(b) - sales(a),
+    "price-up": (a, b) => a.price - b.price,
+    "price-down": (a, b) => b.price - a.price,
+    oldest: (a, b) => date(a) - date(b) || a.id - b.id,
+    newest: (a, b) => date(b) - date(a) || b.id - a.id,
+  };
+  const filteredProducts = sort ? [...defaultProducts].sort(comparators[sort]) : defaultProducts;
 
   // ============================================================================
   // UTILITY FUNCTIONS
@@ -166,18 +238,6 @@ const FashionTemplate = () => {
     setSelectedCategory(category);
   };
 
-  const toggleSection = (section) => {
-    setOpenSections((prev) => ({
-      ...prev,
-      [section]: !prev[section],
-    }));
-  };
-
-  // ============================================================================
-  // RENDER
-  // ============================================================================
-  
-  
   return (
     <div className="relative-container noise-overlay min-h-screen flex flex-col">
       <Header />
@@ -364,118 +424,52 @@ const FashionTemplate = () => {
 
           {/* Main Content Area */}
           <div className="flex-1 border-t border-[#434237] text-sm font-normal">
-            {/* Top Header */}
-            <div className="flex items-start justify-between my-2">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl text-gray-800">
-                  {selectedCategory === 'NEW' ? 'All Products' : selectedCategory}
-                </h1>
-                <span className="text-sm text-gray-500 mt-2">{filteredProducts.length}</span>
+            <h1 className="my-3 text-2xl text-[#434237]">
+              {selectedCategory === 'NEW' ? 'All Products' : selectedCategory}
+            </h1>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                <ShopMenu label="Sort" options={[["", "Default"], ...sortOptions]}
+                  selected={[sort]} onSelect={setSort}
+                  openMenu={openMenu} setOpenMenu={setOpenMenu} />
+                <ShopMenu label="Price" options={[[-1, "Any price"], ...priceRanges.map(([min, max], index) => [
+                  index, `${min.toLocaleString("vi-VN")}–${formatVND(max)}`,
+                ])]} selected={[priceIndex]} onSelect={setPriceIndex}
+                  openMenu={openMenu} setOpenMenu={setOpenMenu} />
+                <ShopMenu label="Size" multiple options={sizes.map(size => [size, size])}
+                  selected={selectedSizes} onSelect={size => setSelectedSizes(current => current.includes(size)
+                    ? current.filter(value => value !== size) : [...current, size])}
+                  openMenu={openMenu} setOpenMenu={setOpenMenu} />
               </div>
-              <div className="flex flex-col items-end gap-3">
-                <div className="flex items-center gap-6">
-                  {/* Search Box */}
-                  <div className="flex  items-center bg-transparent border border-[#434237] px-4 py-2 rounded-full">
-                    <input
-                      type="text"
-                      autoFocus={searchParams.get("focus") === "search"}
-                      placeholder={isAiSearchMode ? "AI Search..." : "Search"}
-                      className="bg-transparent text-gray-700  focus:outline-none w-48 ml-2 text-sm"
-                      value={searchTerm}
-                      onChange={(event) => setSearchTerm(event.target.value)}
-                    />
-                    <button
-                      onClick={() => {
-                        setIsAiSearchMode(!isAiSearchMode);
-                      }}
-                      className={`ml-2 px-2 py-1 text-xl transition-colors rounded-full ${
-                        isAiSearchMode 
-                          ? 'bg-[#BFAF92] text-[#434237] border border-[#434237] hover:bg-gray-200' 
-                          : 'bg-[#BFAF92] text-white border border-white hover:bg-gray-200'
-                      }`}
-                      title={isAiSearchMode ? "Switch to Normal Search" : "Switch to AI Search"}
-                    >
-                      {isAiSearchMode ? <HiSparkles /> : <HiOutlineSparkles />}
-                    </button>
-                  </div>
-
-                  {/* Filter Button */}
-                  <button 
-                    onClick={() => toggleSection('filters')}
-                    className="flex items-center gap-2 text-sm text-gray-700 hover:text-black"
-                  >
-                    <span>+ Filter</span>
-                  </button>
-
-                  {/* View Options */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-gray-700">View:</span>
-                    <button className="px-2 py-1 text-sm text-gray-700 hover:text-black">S</button>
-                    <button className="px-2 py-1 text-sm text-gray-700 hover:text-black">M</button>
-                    <button className="px-2 py-1 text-sm font-semibold text-black">L</button>
-                  </div>
-                </div>
-              
-                {/* Advanced Filters - Collapsible */}
-                {openSections['filters'] && (
-                  <div className="w-full font-normal">
-                    <div className="grid grid-cols-2 gap-8">
-                      {/* Price Range Filter */}
-                      <div>
-                        <h3 className="text-sm mb-2">Price Range</h3>
-                        <div className="space-y-2">
-                          <input
-                            type="range"
-                            min="0"
-                            max="1000000"
-                            step="10000"
-                            value={priceRange[1]}
-                            onChange={(e) => setPriceRange([0, parseInt(e.target.value)])}
-                            className="w-full"
-                          />
-                          <div className="text-xs text-gray-600">
-                            {formatVND(priceRange[0])} - {formatVND(priceRange[1])}
-                          </div>
-                        </div>
-                      </div>
-                      {/* Size Filter */}
-                      <div>
-                        <h3 className="text-sm  mb-2">Size</h3>
-                        <div className="flex flex-wrap gap-2">
-                          {["S", "M", "L", "XL", "2XL"].map((size) => (
-                            <button
-                              key={size}
-                              onClick={() => {
-                                setSelectedSizes(prev => 
-                                  prev.includes(size) 
-                                    ? prev.filter(s => s !== size)
-                                    : [...prev, size]
-                                );
-                              }}
-                              className={`px-3 py-1 text-sm transition ${
-                                selectedSizes.includes(size)
-                                  ? 'bg-[#BFAF92] text-white border-[#BFAF92]'
-                                  : 'border-gray-300 text-gray-700 hover:bg-gray-100'
-                              }`}
-                            >
-                              {size}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+              <div className={`flex w-full max-w-sm flex-1 basis-48 items-center gap-2 rounded-full border px-3 py-1.5 transition-colors ${isAiSearchMode
+                ? 'border-[#87613d] bg-[#fffaf1] ring-2 ring-[#b39471]/70 shadow-sm'
+                : 'border-[#434237] focus-within:ring-2 focus-within:ring-[#BFAF92]'}`}>
+                <input type="search" aria-label={isAiSearchMode ? "AI Search" : "Search"}
+                  autoFocus={searchParams.get("focus") === "search"}
+                  placeholder={isAiSearchMode ? "Search in English…" : "Search by product name"}
+                  className="min-w-0 flex-1 bg-transparent px-2 py-1 text-[#434237] outline-none lg:w-48"
+                  value={searchTerm} onChange={event => setSearchTerm(event.target.value)} />
+                <button type="button" aria-label="AI Search mode" aria-pressed={isAiSearchMode}
+                  onClick={() => setIsAiSearchMode(active => !active)}
+                  className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 ${isAiSearchMode
+                    ? 'bg-[#664529] text-[#fffaf1] shadow-sm'
+                    : 'border border-[#BFAF92] text-[#434237] hover:bg-[#fffaf1]'}`}>
+                  {isAiSearchMode
+                    ? <HiSparkles className="text-lg motion-safe:animate-pulse" aria-hidden="true" />
+                    : <HiOutlineSparkles className="text-lg" aria-hidden="true" />}
+                  <span>AI</span>
+                </button>
               </div>
             </div>
 
+            {invalidAiQuery && <p role="status" className="mb-4">Enter your AI search in English.</p>}
             {useAiResults && aiError && (
               <p role="status" className="mb-4">AI search unavailable. Showing product-name matches.</p>
             )}
 
             {/* Product Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              {(loading || (useAiResults && aiLoading)) ? (
+              {invalidAiQuery ? null : (loading || (useAiResults && aiLoading)) ? (
                 <div className="col-span-4 text-center text-xl text-gray-500 py-12">Loading...</div>
               ) : error ? (
                 <div className="col-span-4 text-center text-xl text-red-500 py-12">{error}</div>

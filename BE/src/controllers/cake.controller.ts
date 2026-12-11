@@ -76,7 +76,15 @@ export const clothesList = async (req: Request, res: Response) => {
                 features: true,
             },
         });
-        res.status(200).json(listCake);
+        const sales = await prisma.transactionDetail.groupBy({
+            by: ['clothesId'],
+            where: { shipping: { State: 'COMPLETE' } },
+            _sum: { quantity: true, refundedQuantity: true },
+        });
+        const unitsById = new Map(sales.map(({ clothesId, _sum }) => [
+            clothesId, (_sum.quantity ?? 0) - (_sum.refundedQuantity ?? 0),
+        ]));
+        res.status(200).json(listCake.map(item => ({ ...item, unitsSold: unitsById.get(item.id) ?? 0 })));
     } catch (error) {
         console.error('Error fetching clothes list:', error);
         res.status(500).json({ message: 'Internal server error' });
