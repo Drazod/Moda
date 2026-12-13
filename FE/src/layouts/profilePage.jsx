@@ -65,13 +65,13 @@ export default function ProfilePage() {
   return (
   <div className="account-shell profile-page relative-container noise-overlay font-Jsans order-text-scale">
     {/* Sidebar */}
-    <Sidebar showSocialLinks />
+    <Sidebar />
     <div className="profile-dashboard">
       {/* Main Content */}
       <div className="profile-top-grid">
         {/* Profile Card */}
         <section className="profile-card z-10 bg-[#BFAF92] rounded-2xl shadow flex flex-col justify-between min-h-0">
-          <div className="profile-card-body">
+          <div className="profile-card-body dashboard-scroll">
             {loadError && <p role="status" className="profile-load-warning">Profile could not be refreshed. Showing saved information. <button type="button" onClick={() => setRetry(value => value + 1)} className="underline">Retry</button></p>}
             <div className="flex items-center">
               <img

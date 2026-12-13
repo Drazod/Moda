@@ -201,11 +201,9 @@ input:-webkit-autofill:focus {
 /* Shared fixed account rail: 60% of the former 1/12 viewport width. */
 .account-shell { --rail-width: max(64px, 5vw); padding-left: calc(var(--rail-width) + 32px); }
 .account-rail { position: fixed; left: 16px; top: 24px; bottom: 24px; width: max(64px, 5vw); background: #bfaf92; border-radius: 24px; display: flex; flex-direction: column; align-items: center; z-index: 40; }
-.account-brand { width: 100%; text-align: center; padding: 24px 2px; color: #514787; font-family: "Dancing Script", cursive; font-size: 26px; font-weight: 700; border-bottom: 2px solid #efe5d6; }
-.account-rail nav { width: 100%; display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 5vh, 48px); padding-top: 28px; }
-.account-rail-with-social nav { min-height: 0; overflow-y: auto; gap: clamp(12px, 3.2vh, 36px); }
-.account-rail-with-social .account-brand { flex-shrink: 0; }
-.account-rail-with-social .account-rail-link { flex-shrink: 0; }
+.account-brand { width: 100%; text-align: center; padding: 24px 2px; color: #000; font-size: 26px; border-bottom: 2px solid #efe5d6; flex-shrink: 0; }
+.account-rail nav { width: 100%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: clamp(12px, 3.2vh, 36px); padding-top: 28px; }
+.account-rail-link { flex-shrink: 0; }
 .account-rail-social { display: grid; justify-items: center; gap: clamp(12px, 3.2vh, 36px); width: 72%; border-top: 1px solid #efe5d6; padding: clamp(12px, 3.2vh, 36px) 0 12px; }
 .account-rail-link { display: grid; place-items: center; border-radius: 14px; width: 48px; height: 48px; transition: background .15s; }
 .account-rail-link svg { stroke-width: 1.7; transition: stroke-width .15s; }
@@ -285,7 +283,16 @@ input:-webkit-autofill:focus {
 .order-text-scale .current-item-row.text-sm { font-size: 18.48px; }
 
 /* Responsive account surfaces use available CSS pixels, including browser zoom. */
-.profile-dashboard, .profile-top-grid, .profile-bottom-grid { gap: clamp(27.6px, 2.645vw, 46px); }
+/* Increase each card by 10% from its previous size (90% of the original).
+   The extra gap term keeps the current gaps and the 2:3 split unchanged. */
+.profile-dashboard {
+  --previous-profile-gap: clamp(27.6px, 2.645vw, 46px);
+  width: calc(99% + 0.21 * var(--previous-profile-gap));
+  height: calc(99% + 0.21 * var(--previous-profile-gap));
+  margin-inline: auto;
+}
+.profile-dashboard, .profile-top-grid, .profile-bottom-grid { gap: calc(1.2 * var(--previous-profile-gap)); }
+.profile-card > button { flex-shrink: 0; }
 .profile-top-grid > *, .profile-bottom-grid > * { min-width: 0; }
 .profile-card { overflow: hidden; }
 .profile-card-body { flex: 1; min-height: 0; }
@@ -348,7 +355,7 @@ input:-webkit-autofill:focus {
   .account-brand { font-size: 21px; }
   .account-rail-link { width: 40px; height: 44px; }
   .profile-page { padding-right: 12px; }
-  .profile-dashboard { height: auto; min-height: 0; display: flex; flex-direction: column; }
+  .profile-dashboard { width: 100%; height: auto; min-height: 0; display: flex; flex-direction: column; }
   .profile-top-grid, .profile-bottom-grid { grid-template-columns: minmax(0, 1fr); }
   .profile-top-grid > *, .profile-bottom-grid > * { min-height: 300px; }
   .profile-card { min-height: 340px; }

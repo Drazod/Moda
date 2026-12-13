@@ -20,18 +20,16 @@ const railLink = ({ to, label, Icon, color }) => (
   </NavLink>
 );
 
-export default function Sidebar({ showSocialLinks = false }) {
-  return <aside className={`account-rail ${showSocialLinks ? "account-rail-with-social" : ""}`} aria-label="Account navigation">
-    <NavLink to="/" aria-label="Moda" title="Moda" className={`account-brand ${showSocialLinks ? 'moda-wordmark' : 'font-dancing'}`}>
-      {showSocialLinks ? 'Moda' : 'MODA'}
+export default function Sidebar() {
+  return <aside className="account-rail" aria-label="Account navigation">
+    <NavLink to="/" aria-label="Moda" title="Moda" className="account-brand moda-wordmark">
+      Moda
     </NavLink>
     <nav aria-label="Account pages">
       {links.map(railLink)}
-      {showSocialLinks && (
-        <div role="group" aria-label="Social pages" className="account-rail-social">
-          {socialLinks.map(railLink)}
-        </div>
-      )}
+      <div role="group" aria-label="Social pages" className="account-rail-social">
+        {socialLinks.map(railLink)}
+      </div>
     </nav>
   </aside>;
 }
