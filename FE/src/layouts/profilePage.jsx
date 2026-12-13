@@ -65,7 +65,7 @@ export default function ProfilePage() {
   return (
   <div className="account-shell profile-page relative-container noise-overlay font-Jsans order-text-scale">
     {/* Sidebar */}
-    <Sidebar />
+    <Sidebar showSocialLinks />
     <div className="profile-dashboard">
       {/* Main Content */}
       <div className="profile-top-grid">

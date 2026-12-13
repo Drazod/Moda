@@ -38,18 +38,21 @@ function ShopMenu({ label, options, selected, onSelect, openMenu, setOpenMenu, m
     }}>
       <button type="button" aria-expanded={open} aria-controls={`shop-${label}-options`}
         onClick={() => setOpenMenu(open ? null : label)}
-        className={`flex min-h-10 items-center gap-2 rounded-full border px-3 font-semibold ${selected.some(value => value !== "" && value !== -1)
+        className={`flex min-h-10 min-w-[6rem] items-center justify-between gap-3 rounded-full border px-4 font-semibold ${selected.some(value => value !== "" && value !== -1)
           ? "border-[#434237] bg-[#434237] text-white"
           : "border-[#BFAF92] text-[#434237] hover:bg-[#fffaf1]"}`}>
         {label}{selected.some(value => value !== "" && value !== -1) ? ` (${selected.length})` : ""}<span aria-hidden="true">⌄</span>
       </button>
       <fieldset id={`shop-${label}-options`} hidden={!open}
-        className="absolute left-0 z-20 mt-2 w-max max-w-[70vw] space-y-1 rounded-xl border border-[#BFAF92] bg-[#fffaf1] p-2 text-[#434237] shadow-lg">
+        className="absolute left-0 z-20 top-full w-max min-w-full max-w-[70vw] space-y-1 rounded-xl border border-[#BFAF92] bg-[#fffaf1] p-2 text-[#434237] shadow-lg">
         <legend className="sr-only">{label}</legend>
         {options.map(([value, title]) => {
           const checked = selected.includes(value);
           return (
-            <label key={value} className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 ${checked
+            <label key={value} onMouseDown={event => {
+              // Keep focus inside the dropdown until label text activates its input.
+              if (event.target === event.currentTarget) event.preventDefault();
+            }} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-4 py-2.5 ${checked
               ? "bg-[#E6DAC4] font-semibold" : "hover:bg-[#FAF5EA]"}`}>
               <input type={multiple ? "checkbox" : "radio"} name={`shop-${label}`}
                 checked={checked} onChange={() => onSelect(value)} className="accent-[#434237]" />
@@ -397,7 +400,7 @@ const FashionTemplate = () => {
             <div className="space-y-0">
               <button
                 onClick={() => handleCategoryClick('NEW')}
-                className={`block w-full text-left py-1.5 text-sm transition-colors ${
+                className={`block w-full text-left py-1.5 text-[0.9625rem] transition-colors ${
                   selectedCategory === 'NEW'
                     ? 'font-normal text-[#434237]'
                     : 'text-[#8B7355] hover:text-[#434237]'
@@ -407,13 +410,13 @@ const FashionTemplate = () => {
               </button>
               <button
                 onClick={() => handleCategoryClick('NEW')}
-                className="block w-full text-left py-1.5 text-sm text-[#8B7355] hover:text-[#434237]"
+                className="block w-full text-left py-1.5 text-[0.9625rem] text-[#8B7355] hover:text-[#434237]"
               >
                 New Arrivals
               </button>
               <button
                 onClick={() => handleCategoryClick('BEST SELLERS')}
-                className={`block w-full text-left py-1.5 text-sm transition-colors ${
+                className={`block w-full text-left py-1.5 text-[0.9625rem] transition-colors ${
                   selectedCategory === 'BEST SELLERS'
                     ? 'font-normal text-[#434237]'
                     : 'text-[#8B7355] hover:text-[#434237]'
@@ -421,14 +424,14 @@ const FashionTemplate = () => {
               >
                 Finish Samples
               </button>
-              <button className="block w-full text-left py-1.5 text-sm text-[#8B7355] hover:text-[#434237]">
+              <button className="block w-full text-left py-1.5 text-[0.9625rem] text-[#8B7355] hover:text-[#434237]">
                 Quick Ship
               </button>
             </div>
 
             {/* Categories Section */}
             <div>
-              <h3 className="font-normal text-sm mb-2 text-[#434237]">Categories</h3>
+              <h3 className="font-normal text-[0.9625rem] mb-2 text-[#434237]">Categories</h3>
               <div className="space-y-0">
                 {categories.slice(1).filter(category => products.some(product =>
                   product.category?.name === category && isDiscoverable(product)
@@ -436,15 +439,13 @@ const FashionTemplate = () => {
                   <button
                     key={index}
                     onClick={() => handleCategoryClick(category)}
-                    className={`block w-full text-left py-1.5 pl-4 text-sm transition-colors relative ${
+                    aria-pressed={selectedCategory === category}
+                    className={`block w-full rounded-md py-1.5 pl-4 text-left text-[0.9625rem] transition-colors ${
                       selectedCategory === category
-                        ? 'font-normal text-[#434237]'
-                        : 'text-[#8B7355] hover:text-[#434237]'
+                        ? 'bg-[#BFAF92] font-semibold text-[#25241e]'
+                        : 'text-[#8B7355] hover:bg-[#BFAF92]/30 hover:text-[#434237]'
                     }`}
                   >
-                    { selectedCategory === category && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-2 h-2 bg-black rounded-full"></span>
-                    )}
                     {category}
                   </button>
                 ))}
@@ -453,12 +454,12 @@ const FashionTemplate = () => {
 
             {/* Collections */}
             <div>
-              <h3 className="font-normal text-sm mb-2 text-[#434237]">Collections</h3>
+              <h3 className="font-normal text-[0.9625rem] mb-2 text-[#434237]">Collections</h3>
               <div className="space-y-0">
-                <button className="block w-full text-left py-1.5 text-sm text-[#8B7355] hover:text-[#434237]">
+                <button className="block w-full text-left py-1.5 text-[0.9625rem] text-[#8B7355] hover:text-[#434237]">
                   Featured
                 </button>
-                <button className="block w-full text-left py-1.5 text-sm text-[#8B7355] hover:text-[#434237]">
+                <button className="block w-full text-left py-1.5 text-[0.9625rem] text-[#8B7355] hover:text-[#434237]">
                   Seasonal
                 </button>
               </div>
@@ -466,8 +467,8 @@ const FashionTemplate = () => {
           </aside>
 
           {/* Main Content Area */}
-          <div className="flex-1 border-t border-[#434237] text-sm font-normal">
-            <h1 className="my-3 text-2xl text-[#434237]">
+          <div className="flex-1 border-t border-[#434237] text-[0.9625rem] font-normal">
+            <h1 className="my-3 text-[1.65rem] text-[#434237]">
               {selectedCategory === 'NEW' ? 'All Products' : selectedCategory}
             </h1>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -544,7 +545,7 @@ const FashionTemplate = () => {
                           setSelectedProduct(product);
                           setShowVirtualTryOn(true);
                         }}
-                        className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#BFAF92] text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center gap-2 font-semibold text-sm hover:bg-[#a89d7e] z-10"
+                        className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-[#BFAF92] text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center gap-2 font-semibold text-[0.9625rem] hover:bg-[#a89d7e] z-10"
                       >
                         <HiSparkles className="text-lg" />
                         Try On
@@ -553,10 +554,10 @@ const FashionTemplate = () => {
 
                     {/* Product Info */}
                     <div className="space-y-1">
-                      <h3 className="text-sm font-normal text-gray-800 group-hover:underline">
+                      <h3 className="text-[0.9625rem] font-normal text-gray-800 group-hover:underline">
                         <Link to={`/product?id=${product.id}`}>{shopProductName(product)}</Link>
                       </h3>
-                      <p className="text-sm text-gray-600">
+                      <p className="text-[0.9625rem] font-bold text-gray-600">
                         {formatVND(product.price)}
                       </p>
                     </div>

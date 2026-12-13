@@ -203,6 +203,10 @@ input:-webkit-autofill:focus {
 .account-rail { position: fixed; left: 16px; top: 24px; bottom: 24px; width: max(64px, 5vw); background: #bfaf92; border-radius: 24px; display: flex; flex-direction: column; align-items: center; z-index: 40; }
 .account-brand { width: 100%; text-align: center; padding: 24px 2px; color: #514787; font-family: "Dancing Script", cursive; font-size: 26px; font-weight: 700; border-bottom: 2px solid #efe5d6; }
 .account-rail nav { width: 100%; display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 5vh, 48px); padding-top: 28px; }
+.account-rail-with-social nav { min-height: 0; overflow-y: auto; gap: clamp(12px, 3.2vh, 36px); }
+.account-rail-with-social .account-brand { flex-shrink: 0; }
+.account-rail-with-social .account-rail-link { flex-shrink: 0; }
+.account-rail-social { display: grid; justify-items: center; gap: clamp(12px, 3.2vh, 36px); width: 72%; border-top: 1px solid #efe5d6; padding: clamp(12px, 3.2vh, 36px) 0 12px; }
 .account-rail-link { display: grid; place-items: center; border-radius: 14px; width: 48px; height: 48px; transition: background .15s; }
 .account-rail-link svg { stroke-width: 1.7; transition: stroke-width .15s; }
 .account-rail-link:hover svg, .account-rail-link:focus-visible svg { stroke-width: 3; }
@@ -281,7 +285,7 @@ input:-webkit-autofill:focus {
 .order-text-scale .current-item-row.text-sm { font-size: 18.48px; }
 
 /* Responsive account surfaces use available CSS pixels, including browser zoom. */
-.profile-dashboard, .profile-top-grid, .profile-bottom-grid { gap: clamp(24px, 2.3vw, 40px); }
+.profile-dashboard, .profile-top-grid, .profile-bottom-grid { gap: clamp(27.6px, 2.645vw, 46px); }
 .profile-top-grid > *, .profile-bottom-grid > * { min-width: 0; }
 .profile-card { overflow: hidden; }
 .profile-card-body { flex: 1; min-height: 0; }
@@ -444,4 +448,23 @@ input:-webkit-autofill:focus {
 .moda-wordmark {
   font-family: "Sedgwick Ave Display", cursive;
   font-weight: 400;
+}
+
+/* Wordmarks on navigation links use a heavier face than the Moda logo. */
+a.moda-wordmark.font-bold {
+  font-weight: 700;
+}
+
+.animate-scroll-up-slow {
+  animation: scroll-up 35s linear infinite;
+}
+
+.animate-scroll-up-slow:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fitroom-hero-strip {
+    animation: none;
+  }
 }

@@ -9,6 +9,12 @@ import axiosInstance from '../configs/axiosInstance';
 import featurepic from "../assets/homepage/featurepic.png";
 import banner from  "../assets/tryon/tryonBanner.png";
 
+const heroClothingStrips = [
+    { animation: "animate-scroll-up", images: ["08129_00_pink", "11412_00_white", "99003_00_black", "03527_00_red", "09915_00_blue"] },
+    { animation: "animate-scroll-down", images: ["02304_00_purple", "02253_00_blue", "14531_00_black", "99008_00_green", "00291_00_green"] },
+    { animation: "animate-scroll-up-slow", images: ["11050_00_brown", "08129_00_black", "11412_00_blue", "99003_00_white", "03527_00_black"] },
+];
+
 function HistoryImage({ item, disabled, onUse, onDelete }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [preview, setPreview] = useState("");
@@ -272,9 +278,9 @@ return (
     <div className="relative-container noise-overlay min-h-screen flex flex-col text-[1.1rem]">
         <Header/>
         {/* Hero Section */}
-        <section className="relative mt-16 grid grid-cols-3 px-4 py-8 bg-[#E8DCC4] min-h-[90vh]  items-center justify-center overflow-hidden">
+        <section className="relative mt-16 grid grid-cols-1 gap-6 px-4 py-8 md:grid-cols-3 bg-[#E8DCC4] min-h-[90vh]  items-center justify-center overflow-hidden">
             {/* Background Images */}
-            <div className=" max-h-[80vh] z-10">
+            <div className="hidden max-h-[80vh] z-10 md:block">
                 <img
                     src={banner}
                     alt="Fashion model left"
@@ -284,7 +290,7 @@ return (
 
 
             {/* Center Content */}
-            <div className="relative z-20 text-center px-4 max-w-2xl">
+            <div className="relative z-20 mx-auto min-w-0 text-center px-4 max-w-2xl">
                 {/* Top Small Image Group */}
                 <div className="mb-6 flex justify-center">
                     <img
@@ -295,20 +301,17 @@ return (
                 </div>
 
                 {/* Main Title */}
-                <h1 className="text-[4.95rem] font-bold text-[#434237] mb-2 tracking-tight">
-                    VIRTUAL
-                </h1>
-                <h1 className="text-[4.95rem] font-bold text-[#434237] mb-8 tracking-widest" style={{
-                    WebkitTextStroke: '2px #434237',
-                    WebkitTextFillColor: 'transparent',
-                    letterSpacing: '0.1em'
-                }}>
-                    TRY-ON
+                <h1 className="mb-8 text-[clamp(2.25rem,4.3vw,4.95rem)] font-bold text-[#434237]">
+                    <span className="mb-2 block tracking-tight">STYLE YOUR</span>{" "}
+                    <span className="block tracking-widest" style={{
+                        WebkitTextStroke: '2px #434237',
+                        WebkitTextFillColor: 'transparent'
+                    }}>FIT</span>
                 </h1>
 
                 {/* Subtitle */}
-                <p className="text-[1.2375rem] text-[#434237] mb-8 tracking-wide uppercase">
-                    EXPLORE STYLE WITHOUT BORDERS
+                <p className="text-[1.2375rem] text-[#434237] mb-8 tracking-wide">
+                    Explore the magic of Fashion
                 </p>
 
                 {/* CTA Button */}
@@ -316,7 +319,7 @@ return (
                     onClick={() => {
                         tryOnSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
                     }}
-                    className="bg-black text-white px-12 py-4 rounded-full text-[1.2375rem] font-semibold hover:bg-gray-800 transition-all duration-300 shadow-lg"
+                    className="bg-[#bfaf92] text-[#1d1a05] px-12 py-4 rounded-full text-[1.2375rem] font-semibold hover:bg-[#ab9b7e] transition-all duration-300 shadow-lg"
                 >
                     TRY NOW
                 </button>
@@ -329,6 +332,20 @@ return (
                         className="w-64 h-40 object-cover rounded-sm shadow-lg bg-[#FFB5B5]"
                     />
                 </div>
+            </div>
+            <div aria-hidden="true" className="grid h-[15rem] min-w-0 grid-cols-3 gap-3 overflow-hidden md:h-[80vh]">
+                {heroClothingStrips.map(({ animation, images }) => (
+                    <div key={animation} className={`fitroom-hero-strip ${animation} h-max`}>
+                        {[0, 1].map(copy => (
+                            <div key={copy} className="flex flex-col gap-3 pb-3">
+                                {images.map(sku => (
+                                    <img key={sku} src={`/demo-catalog-v2/variants/${sku}.jpg`} alt=""
+                                        className="aspect-square w-full rounded-sm bg-[#e8e4dc] object-cover" />
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                ))}
             </div>
         </section>
             
