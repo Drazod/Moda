@@ -142,10 +142,12 @@ app.get('/health', (_req, res) => { res.json({ status: 'ok' }); });
 app.use(route);
 
 server.listen(PORT, () => {
-    startReservationWorker(prisma, settle);
-    const expirePointsReservations = () => expireUnpaidTrades().catch(error => console.error('Points reservation expiry failed', error));
-    void expirePointsReservations();
-    setInterval(expirePointsReservations, 60_000).unref();
+    if (process.env.MODA_DISABLE_WORKERS !== '1') {
+      startReservationWorker(prisma, settle);
+      const expirePointsReservations = () => expireUnpaidTrades().catch(error => console.error('Points reservation expiry failed', error));
+      void expirePointsReservations();
+      setInterval(expirePointsReservations, 60_000).unref();
+    }
     console.log(`Server ready at: ${SERVER_URL}`);
     console.log(`Server is running on port ${PORT}`);
 });
