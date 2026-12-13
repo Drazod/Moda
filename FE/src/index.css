@@ -468,3 +468,33 @@ a.moda-wordmark.font-bold {
     animation: none;
   }
 }
+
+/* Shared light form treatment; the surrounding Moda illustrations stay intact. */
+.auth-entry-card {
+  color: #000;
+  background: #eee3ce;
+}
+.auth-entry-meta { font-size: 14.3px; }
+.auth-entry-label { font-size: 15.4px; }
+.auth-entry-field {
+  width: 100%;
+  color: #000;
+  caret-color: #000;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #43423780;
+  font-size: 17.6px;
+  line-height: 1.5;
+  color-scheme: light;
+}
+.auth-entry-field-roomy { padding-block: 8.8px; }
+.auth-entry-field::placeholder { color: #51493c; opacity: 1; }
+.auth-entry-field:focus-visible { outline: 2px solid #65543f; outline-offset: 2px; }
+.auth-entry-field:-webkit-autofill {
+  -webkit-text-fill-color: #000;
+  box-shadow: inset 0 0 0 1000px #eee3ce;
+}
+.auth-entry-error { color: #8a2929; }
+@media (min-width: 768px) {
+  .auth-entry-meta { font-size: 15.4px; }
+}

@@ -47,8 +47,8 @@ export default function OtpVerificationPage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#bfaF92]">
-      <div className="w-full max-w-md bg-[#bfaF92] rounded-lg shadow p-8 text-center">
-        <h1 className="text-5xl font-dancing mb-6">Moda</h1>
+      <div className="w-full max-w-md bg-[#f5f1e8] rounded-lg shadow p-8 text-center">
+        <h1 className="text-[3.6rem] leading-none moda-wordmark mb-6">Moda</h1>
         <h2 className="text-2xl font-semibold mb-2">Verify your email</h2>
         <p className="mb-4 text-gray-700">
           Enter the verification code from your email to verify your account.<br />

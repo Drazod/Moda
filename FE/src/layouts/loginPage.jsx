@@ -108,7 +108,7 @@ const onSubmit = async (values, { setSubmitting }) => {
             <div className="flex-none w-[20vh] sm:w-[40vh] md:w-[50vh] h-full
                             relative flex flex-col items-center justify-center
                             text-center ">
-              <h1 className="absolute top-20 text-[clamp(28px,6vw,70px)] leading-none font-dancing font-semibold text-black/90">
+              <h1 className="absolute top-20 text-[clamp(33.6px,7.2vw,84px)] leading-none moda-wordmark text-black">
                 Moda
               </h1>
 
@@ -133,11 +133,11 @@ const onSubmit = async (values, { setSubmitting }) => {
 
 
               <div
-                className="relative w-[min(40vw,350px)] z-20"   // cap width, responsive
+                className="relative w-[min(44vw,385px)] z-20"   // cap width, responsive
                 style={{ aspectRatio: '4 / 4.8' }}           // 5:4 ratio
               >
                 {/* Card fills the 5:4 box */}
-                <div className="absolute inset-0 bg-[#333333] text-[#EEEAE3] border-2 border-[#EEEAE3] rounded-md shadow-[0_10px_30px_rgba(0,0,0,.25)]">
+                <div className="absolute inset-0 auth-entry-card border-2 border-[#EEEAE3] rounded-md shadow-[0_10px_30px_rgba(0,0,0,.25)]">
                   {/* optional corner tabs */}
                   <span className="pointer-events-none absolute -top-2 left-8 w-4 h-4 rotate-45 border-t-2 border-l-2 border-[#EEEAE3]" />
                   <span className="pointer-events-none absolute -top-2 right-8 w-4 h-4 -rotate-45 border-t-2 border-r-2 border-[#EEEAE3]" />
@@ -145,12 +145,12 @@ const onSubmit = async (values, { setSubmitting }) => {
                   {/* content area */}
                   <div className="h-full px-8 md:px-10 py-6 md:py-8 overflow-auto">
                     <div className="text-center">
-                      <h2 className="text-[clamp(24px,4vw,34px)] font-dancing font-semibold leading-tight">
+                      <h2 className="text-[clamp(26.4px,4.4vw,37.4px)] moda-wordmark leading-tight">
                         Welcome back
                       </h2>
-                      <p className="text-[13px] md:text-sm opacity-80 -mt-1">
+                      <p className="auth-entry-meta -mt-1">
                         don’t have an account ?{' '}
-                        <a href="/register" className="font-semibold underline underline-offset-4">Register</a>
+                        <a href="/register" className="font-bold underline underline-offset-4">Register</a>
                       </p>
                     </div>
 
@@ -168,75 +168,47 @@ const onSubmit = async (values, { setSubmitting }) => {
                       {({ isSubmitting, errors, touched }) => (
                         <Form className="mt-6 md:mt-7 space-y-8 md:space-y-9">
                           <label className="block">
-                            <span className="text-sm tracking-wide">email</span>
+                            <span className="auth-entry-label tracking-wide">email</span>
                             <Field
                               name="email"
                               type="email"
                               autoComplete="email"
                               placeholder="you@example.com"
-                              className="
-                                mt-2 w-full
-                                bg-transparent !appearance-none
-                                text-white caret-white
-                                outline-none
-                                border-0 border-b border-white/40 focus:border-white
-                                py-2
-                                placeholder:text-white/60
-                                [color-scheme:dark]
-                                [&::-ms-reveal]:hidden
-                                [&:-webkit-autofill]:text-white
-                                [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#333333]
-                                [&:-webkit-autofill]:border-b
-                                [&:-webkit-autofill]:border-white/40
-                              "
+                              className="auth-entry-field auth-entry-field-roomy mt-2"
                             />
                             {touched.email && errors.email && (
-                              <span className="text-red-300 text-xs">{errors.email}</span>
+                              <span className="auth-entry-error text-[0.825rem]">{errors.email}</span>
                             )}
                           </label>
 
                           <label className="block">
-                            <span className="text-sm tracking-wide">password</span>
+                            <span className="auth-entry-label tracking-wide">password</span>
                             <Field
                               name="password"
                               type="password"
                               autoComplete="current-password"
                               placeholder="••••••••"
-                              className="
-                                mt-2 w-full
-                                bg-transparent !appearance-none
-                                text-white caret-white
-                                outline-none
-                                border-0 border-b border-white/40 focus:border-white
-                                py-2
-                                placeholder:text-white/60
-                                [color-scheme:dark]
-                                [&::-ms-reveal]:hidden
-                                [&:-webkit-autofill]:text-white
-                                [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_#333333]
-                                [&:-webkit-autofill]:border-b
-                                [&:-webkit-autofill]:border-white/40
-                              "
+                              className="auth-entry-field auth-entry-field-roomy mt-2"
                             />
                             {touched.password && errors.password && (
-                              <span className="text-red-300 text-xs">{errors.password}</span>
+                              <span className="auth-entry-error text-[0.825rem]">{errors.password}</span>
                             )}
                           </label>
 
-                          <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center justify-between gap-2 auth-entry-label">
                             <a href="/reset-password" className="opacity-90 hover:opacity-100">Forgot password</a>
                             <button
                               type="submit"
                               disabled={isSubmitting}
-                              className="text-[clamp(18px,3vw,28px)] font-dancing font-semibold disabled:opacity-60"
+                              className="text-[clamp(19.8px,3.3vw,30.8px)] moda-wordmark disabled:opacity-60"
                             >
-                              {isSubmitting ? "Signing in..." : "Sign in"}
+                              {isSubmitting ? "Signing in..." : "Sign In"}
                             </button>
                           </div>
 
                           {/* Show API error from onSubmit */}
                           {submitError && (
-                            <div className="text-red-300 text-sm pt-2">{submitError}</div>
+                            <div className="auth-entry-error auth-entry-label pt-2">{submitError}</div>
                           )}
                         </Form>
                       )}
