@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 
 import React, { useEffect, useState } from 'react';
 import { IoPencil, IoTrashOutline, IoAddCircleOutline } from 'react-icons/io5';
@@ -15,6 +16,7 @@ function groupLogsByDate(logs) {
 }
 
 const DashActLogList = () => {
+    const { matches, compare, asc, change } = useAdminList();
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -42,7 +44,7 @@ const DashActLogList = () => {
         }
     };
 
-    const logDataByDate = groupLogsByDate(logs);
+    const logDataByDate = groupLogsByDate(logs.filter(l => matches(l.id,l.userName,l.action,l.source)).sort(compare));
 
     // Guess icon by action string (edit, new, delete)
     const getLogIcon = (action) => {
@@ -56,12 +58,13 @@ const DashActLogList = () => {
 
     return (
         <div className="bg-white p-6 rounded-2xl shadow-sm w-full font-sans">
+            <button type="button" onClick={fetchLogs} disabled={loading} className="mb-3 rounded-full bg-gray-100 px-4 py-2 text-sm">Refresh</button>
             {loading ? (
                 <div className="text-center text-gray-400 py-8">Loading...</div>
             ) : error ? (
                 <div className="text-center text-red-500 py-8">{error}</div>
-            ) : logs.length === 0 ? (
-                <div className="text-center text-gray-400 py-8">No activity logs found.</div>
+            ) : Object.keys(logDataByDate).length === 0 ? (
+                <div className="text-center text-gray-400 py-8">No matching activity logs.</div>
             ) : (
                 <div className="flow-root">
                     <ul className="-mb-8">
@@ -95,7 +98,7 @@ const DashActLogList = () => {
                                                         <p className="text-sm text-gray-600">
                                                             <span className="font-bold text-amber-800">{log.userName}</span>
                                                             <span className="italic text-blue-700"> (ID: {log.userId}) </span>
-                                                            {log.action}
+                                                            {log.action} {log.source && <span className="ml-2 rounded-full bg-stone-100 px-2 py-1 text-xs">{log.source}</span>}
                                      
                                                         </p>
                                                         <p className="mt-1 text-xs text-gray-400">{new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
