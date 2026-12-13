@@ -105,3 +105,28 @@ export function productMaterials(product) {
   if (product.category?.name === 'Knitwear') return 'Knit fabric. Fibre composition not specified.';
   return 'Fibre composition not specified.';
 }
+
+
+const recentlyViewedKey = 'moda.recentlyViewed.v1';
+
+export function readRecentlyViewed() {
+  try {
+    const history = JSON.parse(localStorage.getItem(recentlyViewedKey) || '[]');
+    return Array.isArray(history) ? history.slice(0, 12).filter(item =>
+      Number.isSafeInteger(item?.id) && typeof item.family === 'string'
+    ) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentlyViewed(product) {
+  if (!Number.isSafeInteger(product?.id) || !isDiscoverable(product)) return;
+  const family = catalogVariant(product)?.family ?? String(product.id);
+  const history = readRecentlyViewed().filter(item => item.family !== family);
+  try {
+    localStorage.setItem(recentlyViewedKey, JSON.stringify([{ id: product.id, family }, ...history].slice(0, 12)));
+  } catch {
+    // Browsing still works when storage is unavailable.
+  }
+}

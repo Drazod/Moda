@@ -1,5 +1,5 @@
-import { catalogRepresentatives, catalogVariant, isDiscoverable, shopProductName, sortByColourCoverage } from "../utils/catalogVariants";
-import React, { useState, useEffect } from "react";
+import { catalogRepresentatives, catalogVariant, isDiscoverable, shopProductName, sortByColourCoverage, readRecentlyViewed } from "../utils/catalogVariants";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../components/header";
 import Footer from "../components/footer";
@@ -109,6 +109,24 @@ const FashionTemplate = () => {
 
   // Data State
   const [products, setProducts] = useState([]);
+  const recentSlider = useRef(null);
+  const [recentHistory, setRecentHistory] = useState(readRecentlyViewed);
+  useEffect(() => {
+    const refreshRecent = () => setRecentHistory(readRecentlyViewed());
+    window.addEventListener('pageshow', refreshRecent);
+    window.addEventListener('storage', refreshRecent);
+    return () => {
+      window.removeEventListener('pageshow', refreshRecent);
+      window.removeEventListener('storage', refreshRecent);
+    };
+  }, []);
+  const recentProducts = recentHistory.map(({ id }) => products.find(product =>
+    product.id === id && isDiscoverable(product)
+  )).filter(Boolean);
+  const scrollRecent = direction => {
+    const slider = recentSlider.current;
+    slider?.scrollBy({ left: direction * slider.clientWidth, behavior: 'smooth' });
+  };
   const [categories, setCategories] = useState(["NEW"]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -551,11 +569,38 @@ const FashionTemplate = () => {
       </section>
 
 
-      {/* Recently Viewed Section */}
-      <section className="py-16 px-8 h-full text-center ">
-        <h2 className="text-3xl font-Jsans mb-8">Recently viewed</h2>
-
-      </section>
+      {recentProducts.length > 0 && (
+        <section className="mt-20 px-8 relative" aria-labelledby="recently-viewed">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <h2 id="recently-viewed" className="text-2xl font-Jsans text-[#353535]">Recently viewed</h2>
+            {recentProducts.length > 1 && <div className="flex gap-2 text-[#353535]">
+              <button type="button" aria-label="Scroll recently viewed left" onClick={() => scrollRecent(-1)}
+                className="h-10 w-10 rounded-full border border-current text-2xl hover:bg-[#f5edde]">‹</button>
+              <button type="button" aria-label="Scroll recently viewed right" onClick={() => scrollRecent(1)}
+                className="h-10 w-10 rounded-full border border-current text-2xl hover:bg-[#f5edde]">›</button>
+            </div>}
+          </div>
+          <div ref={recentSlider} className="flex snap-x snap-mandatory gap-5 overflow-x-auto scrollbar-hide scroll-smooth">
+            {recentProducts.map(product => {
+              const image = product.mainImg?.url || product.extraImgs?.[0]?.url;
+              return (
+                <Link key={product.id} to={`/product?id=${product.id}`}
+                  className="group block min-w-[80%] max-w-[360px] snap-start overflow-hidden rounded-lg transition-shadow hover:shadow-md sm:min-w-[48%] md:min-w-[33.3333%] lg:min-w-[25%]">
+                  <div className="grid aspect-[3/4] w-full place-items-center overflow-hidden bg-[#f0e7d8]">
+                    {image ? <img src={image} alt={shopProductName(product)} loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                      : <span className="text-gray-600">No image</span>}
+                  </div>
+                  <div className="p-3 font-Jsans text-[#353535]">
+                    <p>{shopProductName(product)}</p>
+                    <p className="text-sm">{Number(product.price).toLocaleString('vi-VN')} VND</p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section className=" py-8 px-12 font-Jsans">
         <div className="container  text-left">

@@ -1,4 +1,4 @@
-import { catalogVariant, catalogRepresentatives, colourLabel, isDiscoverable, isOfferedColour, productDescription, productMaterials } from "../utils/catalogVariants";
+import { catalogVariant, catalogRepresentatives, colourLabel, isDiscoverable, isOfferedColour, productDescription, productMaterials, recordRecentlyViewed } from "../utils/catalogVariants";
 import "./productColourTransition.css";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Header from "../components/header";
@@ -120,6 +120,7 @@ const ProductDetail = () => {
         setSelectedSize("");
         setCurrentImageIndex(0);
         setProduct(res.data);
+        recordRecentlyViewed(res.data);
 
         // Sync size stock to localStorage for CartContext
         if (Array.isArray(res.data.sizes)) {
