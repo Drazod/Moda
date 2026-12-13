@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 import React, { useMemo, useState } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
 
@@ -26,6 +27,7 @@ const DashBoardTopPd = ({ items = [], loading = false }) => {
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState('All');
 
+  const { matches, query } = useAdminList();
   const filtered = useMemo(() => {
     const rows = category === 'All'
       ? items
@@ -34,8 +36,8 @@ const DashBoardTopPd = ({ items = [], loading = false }) => {
         );
 
     // ensure deterministic order (desc by orderQuantity)
-    return [...rows].sort((a, b) => (b.orderQuantity ?? 0) - (a.orderQuantity ?? 0));
-  }, [items, category]);
+    return rows.filter(p => matches(p.id,p.name,p.category,p.orderQuantity)).sort((a, b) => (b.orderQuantity ?? 0) - (a.orderQuantity ?? 0));
+  }, [items, category, query]);
 
   return (
     <div className="col-span-2 bg-white p-6 rounded-2xl shadow-sm">

@@ -95,11 +95,11 @@ export async function getAdminOverview(req: Request, res: Response) {
     const [{ _sum: revCurr }, { _sum: revPrev }] = await Promise.all([
       prisma.transaction.aggregate({
         _sum: { amount: true },
-        where: { createdAt: { gte: r.from, lt: r.to } },
+        where: { paymentStatus: 'PAID', paidAt: { gte: r.from, lt: r.to } },
       }),
       prisma.transaction.aggregate({
         _sum: { amount: true },
-        where: { createdAt: { gte: rPrev.from, lt: rPrev.to } },
+        where: { paymentStatus: 'PAID', paidAt: { gte: rPrev.from, lt: rPrev.to } },
       }),
     ]);
 
@@ -127,21 +127,22 @@ export async function getAdminOverview(req: Request, res: Response) {
     ]);
 
     const activeCustomersCurr = (
-      await prisma.cart.groupBy({
+      await prisma.transaction.groupBy({
         by: ['userId'],
-        where: { state: 'ORDERED', createdAt: { gte: r.from, lt: r.to } },
+        where: { createdAt: { gte: r.from, lt: r.to } },
       })
     ).length;
 
     // ---------- Top selling products (by quantity) ----------
     const grouped = await prisma.transactionDetail.groupBy({
       by: ['clothesId'],
-      _sum: { quantity: true },
-      orderBy: { _sum: { quantity: 'desc' } },
-      take: 10,
+      where: { createdAt: { gte: r.from, lt: r.to }, transaction: { paymentStatus: 'PAID' } },
+      _sum: { quantity: true, refundedQuantity: true },
     });
 
-    const ids = grouped.map((g) => g.clothesId);
+    const net = (g: typeof grouped[number]) => (g._sum.quantity || 0) - (g._sum.refundedQuantity || 0);
+    const ranked = grouped.filter(g => net(g) > 0).sort((a,b) => net(b) - net(a) || a.clothesId - b.clothesId).slice(0, 10);
+    const ids = ranked.map((g) => g.clothesId);
     
     const [clothesRows, lastBuys] = await Promise.all([
       prisma.clothes.findMany({
@@ -155,7 +156,8 @@ export async function getAdminOverview(req: Request, res: Response) {
         ids.map((id) =>
           prisma.transactionDetail.findFirst({
             where: {
-              clothesId: id,
+              clothesId: id, createdAt: { gte: r.from, lt: r.to },
+              transaction: { paymentStatus: 'PAID' },
             },
             orderBy: { createdAt: 'desc' },
             select: { createdAt: true },
@@ -169,7 +171,7 @@ export async function getAdminOverview(req: Request, res: Response) {
       ids.map((id, i) => [id, lastBuys[i]?.createdAt ?? null])
     );
 
-    const topSelling = grouped.map((g) => {
+    const topSelling = ranked.map((g) => {
       const c = clothesById.get(g.clothesId)!;
       return {
         id: c.id,
@@ -178,7 +180,7 @@ export async function getAdminOverview(req: Request, res: Response) {
         image: c.mainImg?.url ?? null,
         price: c.price,
         lastBuyDate: lastBuyById.get(g.clothesId),
-        orderQuantity: g._sum?.quantity ?? 0,
+        orderQuantity: net(g),
       };
     });
 
@@ -195,11 +197,11 @@ export async function getAdminOverview(req: Request, res: Response) {
           previousTotal: revenuePrev,
         },
         products: {
-          total: productsNewCurr,
+          total: productsTotal,
           addedInRange: productsNewCurr,
           changePct: pctChange(productsNewCurr, productsNewPrev),
         },
-        timeSpentHrs: null,
+        buyersInRange: activeCustomersCurr,
         customers: {
           total: customersTotal,
           newInRange: customersNewCurr,
@@ -233,7 +235,9 @@ export const getAllUsersForAdmin = async (req: Request, res: Response) => {
         role: true,
         managedBranch: true,
         isVerified: true,
-      }
+        createdAt: true,
+      },
+      orderBy: { id: "desc" },
     });
     res.json({ users });
   } catch (err) {
@@ -325,8 +329,8 @@ export const userUpdate = async (req: Request, res: Response) => {
 
         // Handle points update
         if (points !== undefined) {
-            const pointsValue = parseInt(points);
-            if (isNaN(pointsValue) || pointsValue < 0) {
+            const pointsValue = Number(points);
+            if (!Number.isSafeInteger(pointsValue) || pointsValue < 0 || pointsValue > 2147483647) {
                 return res.status(400).json({ message: "Points must be a non-negative number" });
             }
 
@@ -335,39 +339,30 @@ export const userUpdate = async (req: Request, res: Response) => {
 
             // Log point change in PointHistory
             if (pointsDiff !== 0) {
-                await prisma.pointHistory.create({
-                    data: {
-                        userId: userId,
-                        points: pointsDiff,
-                        type: 'ADMIN_ADJUSTMENT',
-                        description: `Admin adjustment: ${pointsDiff > 0 ? 'added' : 'deducted'} ${Math.abs(pointsDiff)} points`,
-                        transactionId: null
-                    }
-                });
                 logs.push(`points ${pointsDiff > 0 ? 'increased' : 'decreased'} by ${Math.abs(pointsDiff)} (${currentUser.points} → ${pointsValue})`);
             }
         }
 
-        // Update user with new data
-        const user = await prisma.user.update({
-            where: { id: userId },
-            data: updateData,
-            include: { 
-                managedBranch: true,
-                avatar: true 
-            }
-        });
-
-        // Create log entry if there were significant changes
-        if (logs.length > 0) {
-            await prisma.log.create({
-                data: {
-                    userId: req.user.id,
-                    userName: req.user.name,
-                    action: `updated user ${currentUser.name} (id=${userId}): ${logs.join(', ')}`
-                }
+        // Persist profile, audit event and ledger delta together.
+        const user = await prisma.$transaction(async tx => {
+            const previous = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { points: true } });
+            const updated = await tx.user.update({
+                where: { id: userId }, data: updateData,
+                include: { managedBranch: true, avatar: true },
             });
-        }
+            const pointsDiff = updated.points - previous.points;
+            if (points !== undefined && pointsDiff !== 0) {
+                await tx.pointHistory.create({ data: {
+                    userId, points: pointsDiff, type: 'ADMIN_ADJUSTMENT',
+                    description: `Admin adjustment: ${pointsDiff > 0 ? '+' : ''}${pointsDiff} points`,
+                } });
+            }
+            await tx.log.create({ data: {
+                userId: req.user!.id, userName: req.user!.name,
+                action: `Updated user #${userId}${logs.length ? ': ' + logs.join(', ') : ''}`,
+            } });
+            return updated;
+        }, { isolationLevel: 'Serializable' });
 
         res.status(200).json({
             message: "User updated successfully", 

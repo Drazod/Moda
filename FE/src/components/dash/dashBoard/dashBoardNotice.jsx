@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 import React, { useEffect, useMemo, useState } from "react";
 import axiosInstance from "../../../configs/axiosInstance";
 import { FaChevronDown } from "react-icons/fa";
@@ -21,6 +22,7 @@ const Pill = ({ children, tone = "gray" }) => {
 
 export default function DashBoardNotice() {
   const navigate = useNavigate();
+  const { matches, compare, query, asc } = useAdminList();
 
   const [notices, setNotices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -90,9 +92,9 @@ export default function DashBoardNotice() {
       const matchPage = pageFilter === "All" ? true : (n.pages || []).includes(pageFilter);
       const matchState =
         stateFilter === "All" ? true : stateFilter === "Active" ? n.state : !n.state;
-      return matchPage && matchState;
-    });
-  }, [notices, pageFilter, stateFilter]);
+      return matchPage && matchState && matches(n.id,n.title,n.subtitle,n.pages);
+    }).sort(compare);
+  }, [notices, pageFilter, stateFilter, query, asc]);
 
   const toggleState = async (notice) => {
     try {

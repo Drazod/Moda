@@ -60,7 +60,7 @@ useEffect(() => {
     return [
       {
         key: 'revenue',
-        title: 'Total revenue',
+        title: 'Collected shop payments',
         value: fmtVND(k?.revenue?.total),
         change: changeLabel(k?.revenue?.changePct),
         changeType: (k?.revenue?.changePct ?? 0) >= 0 ? 'increase' : 'decrease',
@@ -68,7 +68,7 @@ useEffect(() => {
       },
       {
         key: 'products',
-        title: 'Products',
+        title: 'Catalog SKUs',
         value: String(k?.products?.total ?? '—'),
         change: changeLabel(k?.products?.changePct),
         changeType: (k?.products?.changePct ?? 0) >= 0 ? 'increase' : 'decrease',
@@ -76,8 +76,8 @@ useEffect(() => {
       },
       {
         key: 'time',
-        title: 'Time spent',
-        value: k?.timeSpentHrs != null ? `${k.timeSpentHrs} Hrs` : '—',
+        title: 'Customers with orders',
+        value: String(k?.buyersInRange ?? '—'),
         change: '—',
         changeType: 'neutral',
         icon: <IoTimeOutline className="text-blue-500 text-2xl" />,
