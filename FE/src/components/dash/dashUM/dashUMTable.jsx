@@ -1,9 +1,11 @@
+import { useAdminList } from "../dashHeader";
 
 import React, { useEffect, useState } from 'react';
 import { IoPencil, IoTrashOutline, IoEyeOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
 
 const DashUMTable = ({ onEditUser, filterDays, sortOrder, filterStatus }) => {
+    const { matches, compare, asc, change } = useAdminList();
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -26,7 +28,7 @@ const DashUMTable = ({ onEditUser, filterDays, sortOrder, filterStatus }) => {
     };
 
     // Filter/sort users
-    let filteredUsers = [...users];
+    let filteredUsers = users.filter(u => matches(u.id,u.name,u.email,u.role,u.managedBranch?.name));
     // Filter by status
     if (filterStatus === 'verified') {
         filteredUsers = filteredUsers.filter(u => u.isVerified);
@@ -53,7 +55,7 @@ const DashUMTable = ({ onEditUser, filterDays, sortOrder, filterStatus }) => {
                 <table className="w-full text-left">
                     <thead>
                         <tr className="text-gray-500 border-b">
-                            <th className="py-3 font-medium">User Id</th>
+                            <th className="py-3 font-medium" scope="col">Account ID</th>
                             <th className="py-3 font-medium">Name</th>
                             <th className="py-3 font-medium">Role</th>
                             <th className="py-3 font-medium">Branch</th>
@@ -64,7 +66,7 @@ const DashUMTable = ({ onEditUser, filterDays, sortOrder, filterStatus }) => {
                     <tbody>
                         {filteredUsers.map((user) => (
                             <tr key={user.id} className="border-b last:border-b-0">
-                                <td className="py-4 font-semibold">{user.id}</td>
+                                <td className="py-4 font-mono font-semibold tabular-nums">{user.id}</td>
                                 <td className="py-4">{user.name}</td>
                                 <td className="py-4">{user.role}</td>
                                 <td className="py-4">{user.managedBranch?.code || 'N/A'}</td>

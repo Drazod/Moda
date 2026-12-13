@@ -4,7 +4,7 @@ import { IoClose, IoCalendarOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
 import toast from 'react-hot-toast';
 
-const DashUMEditPopup = ({ user, onClose }) => {
+const DashUMEditPopup = ({ user, onClose, onSaved }) => {
     function toDateInputValue(value) {
         if (!value) return "";
         const d = new Date(value);
@@ -64,11 +64,18 @@ const DashUMEditPopup = ({ user, onClose }) => {
 
         try {
             setLoading(true);
-            await axiosInstance.put(`/admin/user/${user.id}`, formData);
+            const changes = Object.fromEntries(Object.entries(formData).filter(([key, value]) =>
+                key !== 'managedBranchId' && String(value) !== String(user[key] ?? (key === 'points' ? 0 : ''))
+            ));
+            const previousBranch = String(user.managedBranch?.id ?? '');
+            if (String(formData.managedBranchId) !== previousBranch) {
+                changes.managedBranchId = formData.managedBranchId === '' ? null : Number(formData.managedBranchId);
+            }
+            if (Object.keys(changes).length) await axiosInstance.put(`/admin/user/${user.id}`, changes);
             toast.success('User updated successfully');
             onClose();
             // Trigger refresh in parent component
-            window.location.reload();
+            onSaved?.();
         } catch (err) {
             toast.error(err?.response?.data?.message || 'Failed to update user');
         } finally {
