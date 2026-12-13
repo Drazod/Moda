@@ -90,7 +90,8 @@ export const getOrderListForAdmin = async (req: Request, res: Response) => {
             deliveryType: td.shipping?.type,
             shippingAddress: td.shipping?.address || 'N/A',
             branchName: td.shipping?.branch?.name || null,
-            branchId: td.shipping?.branchId || null
+            branchId: td.shipping?.branchId || null,
+            activityAt: td.shipping?.updatedAt || t.updatedAt
           };
         });
 

@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 import { displayStore, displayPaymentMethod } from '../../../utils/deliveryStatus';
 import { deliveryStatusClass } from "../../../utils/deliveryStatus";
 import React, { useEffect, useState } from 'react';
@@ -12,11 +13,14 @@ const STATUS_OPTIONS = Object.keys(LABELS);
 const STATUS_FILTERS = ["ALL", ...STATUS_OPTIONS];
 
 const DashOMTable = () => {
+    const { matches, compare, asc, change } = useAdminList();
     const [orders, setOrders] = useState([]);
+    const [lastLoaded, setLastLoaded] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [editingStatusId, setEditingStatusId] = useState(null);
-    const [sortAsc, setSortAsc] = useState(true);
+    const sortAsc = asc;
+    const setSortAsc = active => change("sort", active ? "asc" : "");
     const [statusFilterIdx, setStatusFilterIdx] = useState(0); // 0 = ALL
     const [search, setSearch] = useState("");
 
@@ -56,6 +60,7 @@ const DashOMTable = () => {
                     }))
                 );
                 setOrders(flattenedOrders);
+                setLastLoaded(new Date());
             }
         } catch (err) {
             setError('Failed to fetch orders');
@@ -99,7 +104,7 @@ const DashOMTable = () => {
     };
 
     // Filtering, searching, and sorting logic
-    let filteredOrders = orders;
+    let filteredOrders = orders.filter(o => matches(o.orderId,o.item,o.customerName,o.customerEmail,o.branchName,LABELS[o.status],o.paymentStatus));
     const currentStatusFilter = STATUS_FILTERS[statusFilterIdx];
     if (currentStatusFilter !== "ALL") {
         filteredOrders = filteredOrders.filter((o) => o.status === currentStatusFilter);
@@ -112,10 +117,11 @@ const DashOMTable = () => {
             (o.item && o.item.toLowerCase().includes(s))
         );
     }
-    filteredOrders = [...filteredOrders].sort((a, b) => sortAsc ? a.transactionDetailId - b.transactionDetailId : b.transactionDetailId - a.transactionDetailId);
+    filteredOrders = [...filteredOrders].sort((a, b) => compare({ ...a, id: a.transactionDetailId }, { ...b, id: b.transactionDetailId }));
 
     return (
         <div className="bg-white p-6 rounded-2xl shadow-sm w-full">
+            {lastLoaded && <p className="mb-2 text-xs text-gray-600">Updated {lastLoaded.toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} (GMT+7)</p>}
             {/* Filter & Search */}
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-4">
                 <input
@@ -128,16 +134,14 @@ const DashOMTable = () => {
                 <div className="flex justify-end space-x-4 mt-2 sm:mt-0">
                     <button
                         className="bg-gray-100 px-4 py-2 rounded-full text-sm flex items-center"
-                        onClick={() => setSortAsc((asc) => !asc)}
+                        onClick={() => setSortAsc(!sortAsc)}
                     >
-                        {sortAsc ? "Ascending Id" : "Descending Id"} <FaChevronDown className="ml-2 text-xs" />
+                        {sortAsc ? "Ascending" : "Descending"} <FaChevronDown className="ml-2 text-xs" />
                     </button>
-                    <button
-                        className="bg-gray-100 px-4 py-2 rounded-full text-sm flex items-center"
-                        onClick={() => setStatusFilterIdx((idx) => (idx + 1) % STATUS_FILTERS.length)}
-                    >
-                        Status: {LABELS[currentStatusFilter] || currentStatusFilter} <FaChevronDown className="ml-2 text-xs" />
-                    </button>
+                    <select aria-label="Delivery status" value={statusFilterIdx} onChange={e => setStatusFilterIdx(Number(e.target.value))} className="rounded-full bg-gray-100 px-4 py-2 text-sm">
+                        {STATUS_FILTERS.map((status, index) => <option key={status} value={index}>{LABELS[status] || 'All statuses'}</option>)}
+                    </select>
+                    <button type="button" onClick={fetchOrders} disabled={loading} className="rounded-full bg-gray-100 px-4 py-2 text-sm">Refresh</button>
                 </div>
             </div>
 

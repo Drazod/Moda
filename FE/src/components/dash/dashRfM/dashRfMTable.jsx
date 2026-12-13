@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 import React, { useEffect, useState } from 'react';
 import { FaChevronDown, FaEye, FaCheck, FaTimes } from 'react-icons/fa';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -7,12 +8,15 @@ const STATUS_OPTIONS = ["PENDING", "AWAITING_APPROVAL", "APPROVED", "REJECTED", 
 const STATUS_FILTERS = ["ALL", ...STATUS_OPTIONS];
 
 const DashRfMTable = () => {
+    const { matches, compare, asc, change } = useAdminList();
     const [refunds, setRefunds] = useState([]);
+    const [lastLoaded, setLastLoaded] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [selectedRefund, setSelectedRefund] = useState(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
-    const [sortAsc, setSortAsc] = useState(false); // Show newest first
+    const sortAsc = asc;
+    const setSortAsc = active => change("sort", active ? "asc" : ""); // Show newest first
     const [statusFilterIdx, setStatusFilterIdx] = useState(0); // 0 = ALL
     const [search, setSearch] = useState("");
 
@@ -26,6 +30,7 @@ const DashRfMTable = () => {
             const res = await axiosInstance.get('/refund/admin/all');
             if (Array.isArray(res.data?.refunds)) {
                 setRefunds(res.data.refunds);
+                setLastLoaded(new Date());
             }
         } catch (err) {
             setError('Failed to fetch refund requests');
@@ -97,7 +102,7 @@ const DashRfMTable = () => {
     };
 
     // Filtering, searching, and sorting logic
-    let filteredRefunds = refunds;
+    let filteredRefunds = refunds.filter(r => matches(r.id,r.status,r.reason,r.user?.name,r.user?.email,r.transactionDetail?.clothes?.name,r.orderId,r.customerName,r.transactionDetail?.transaction?.id));
     const currentStatusFilter = STATUS_FILTERS[statusFilterIdx];
     if (currentStatusFilter !== "ALL") {
         filteredRefunds = filteredRefunds.filter((r) => r.status === currentStatusFilter);
@@ -120,6 +125,7 @@ const DashRfMTable = () => {
 
     return (
         <div className="bg-white p-6 rounded-2xl shadow-sm w-full">
+            {lastLoaded && <p className="mb-2 text-xs text-gray-600">Updated {lastLoaded.toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} (GMT+7)</p>}
             {/* Filter & Search */}
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-4">
                 <input
@@ -139,9 +145,9 @@ const DashRfMTable = () => {
                     </button>
                     <button
                         className="bg-gray-100 px-4 py-2 rounded-full text-sm flex items-center"
-                        onClick={() => setSortAsc((asc) => !asc)}
+                        onClick={() => setSortAsc(!sortAsc)}
                     >
-                        {sortAsc ? "Oldest First" : "Newest First"} <FaChevronDown className="ml-2 text-xs" />
+                        {sortAsc ? "Ascending" : "Descending"} <FaChevronDown className="ml-2 text-xs" />
                     </button>
                     <button
                         className="bg-gray-100 px-4 py-2 rounded-full text-sm flex items-center"
