@@ -765,7 +765,7 @@ const ProductDetail = () => {
                   key={star}
                   className={`text-3xl ${
                     star <= Math.round(ratingStats.averageRating || 0)
-                      ? "text-[#434237]"
+                      ? "text-yellow-500"
                       : "text-gray-300"
                   }`}
                 >
@@ -799,6 +799,8 @@ const ProductDetail = () => {
                         Size: {comment.transactionDetail.size.label}
                       </p>
                     )}
+                    {comment.heightCm != null && <p className="text-xs text-gray-600">Height: {comment.heightCm} cm</p>}
+                    {comment.weightKg != null && <p className="text-xs text-gray-600">Weight: {comment.weightKg} kg</p>}
                   </div>
                   <div className="lg:ml-32">
                     <div className="flex items-center mb-2">
@@ -807,7 +809,7 @@ const ProductDetail = () => {
                           <span
                             key={star}
                             className={`text-xl ${
-                              star <= comment.rating ? "text-[#434237]" : "text-gray-300"
+                              star <= comment.rating ? "text-yellow-500" : "text-gray-300"
                             }`}
                           >
                             ★
@@ -819,6 +821,10 @@ const ProductDetail = () => {
                       </span>
                     </div>
                     <p className="text-[#353535] font-light max-w-[90%]">{comment.content}</p>
+                    {comment.photo?.startsWith("data:image/jpeg;base64,") && (
+                      <img src={comment.photo} alt="Customer review photo" loading="lazy"
+                        className="mt-3 max-h-64 max-w-full rounded-lg object-contain" />
+                    )}
                   </div>
                 </div>
               </div>

@@ -1,6 +1,7 @@
 import { formatOrderCode } from '../services/fulfillmentPolicy.services';
 import { Request, Response } from 'express';
 import { prisma } from '..';
+import sharp from 'sharp';
 
 // Submit comment/review for a specific transaction detail item
 export const submitComment = async (req: Request, res: Response) => {
@@ -9,7 +10,17 @@ export const submitComment = async (req: Request, res: Response) => {
       return res.status(401).json({ message: 'User not authenticated' });
     }
 
-    const { transactionDetailId, content, rating } = req.body;
+    const { content, size } = req.body;
+    const multipart = Boolean(req.is('multipart/form-data'));
+    const transactionDetailId = multipart ? Number(req.body.transactionDetailId) : req.body.transactionDetailId;
+    const rating = multipart ? Number(req.body.rating) : req.body.rating;
+    const heightCm = req.body.heightCm == null || req.body.heightCm === '' ? null : Number(req.body.heightCm);
+    const weightKg = req.body.weightKg == null || req.body.weightKg === '' ? null : Number(req.body.weightKg);
+
+    if ((heightCm !== null && (!Number.isInteger(heightCm) || heightCm < 50 || heightCm > 250)) ||
+        (weightKg !== null && (!Number.isFinite(weightKg) || weightKg < 15 || weightKg > 400))) {
+      return res.status(400).json({ message: 'Enter a valid height in cm and weight in kg.' });
+    }
 
     if (!Number.isSafeInteger(transactionDetailId) || transactionDetailId < 1 || typeof content !== 'string' || !content.trim() || content.trim().length > 1024) {
       return res.status(400).json({ message: 'Transaction detail ID, content, and rating are required' });
@@ -55,13 +66,34 @@ export const submitComment = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'You have already reviewed this item' });
     }
 
+    if (size !== undefined && size !== (transactionDetail.size?.label ?? '')) {
+      return res.status(400).json({ message: 'Review size must match the purchased size.' });
+    }
+
+    let photo: string | null = null;
+    if (req.file) {
+      try {
+        const image = sharp(req.file.buffer, { limitInputPixels: 20_000_000 });
+        const { format } = await image.metadata();
+        if (format !== 'jpeg' && format !== 'png' && format !== 'webp') throw new Error('Unsupported format');
+        const jpeg = await image.rotate().resize(800, 800, { fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 78 }).toBuffer();
+        photo = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+      } catch {
+        return res.status(400).json({ message: 'Choose a valid JPEG, PNG or WebP photo.' });
+      }
+    }
+
     // Create the comment
     const comment = await prisma.comment.create({
       data: {
         userId: req.user.id,
         transactionDetailId: transactionDetailId,
         content: content.trim(),
-        rating: rating,
+        rating,
+        heightCm,
+        weightKg,
+        photo,
         isVerifiedPurchase: true
       },
       include: {
@@ -107,7 +139,7 @@ export const getProductComments = async (req: Request, res: Response) => {
   try {
     const { productId } = req.params;
     const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 10;
+    const limit = Math.min(20, Math.max(1, parseInt(req.query.limit as string) || 10));
     const skip = (page - 1) * limit;
 
     if (!productId) {
@@ -122,6 +154,7 @@ export const getProductComments = async (req: Request, res: Response) => {
         }
       },
       include: {
+        transactionDetail: { select: { size: { select: { label: true } } } },
         user: {
           select: {
             id: true,

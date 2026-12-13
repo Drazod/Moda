@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import authMiddleware from '../middlewares/authentication';
 import { 
   submitComment, 
@@ -63,7 +64,21 @@ const commentRoute: Router = Router();
  *       404:
  *         description: Transaction detail not found
  */
-commentRoute.post('/submit', authMiddleware, submitComment);
+const reviewUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 6, fieldSize: 8192 }
+}).single('photo');
+
+commentRoute.post('/submit', authMiddleware, (req, res, next) => {
+  if (!req.is('multipart/form-data')) return next();
+  reviewUpload(req, res, error => {
+    if (error) {
+      res.status(400).json({ message: 'Choose one review photo up to 5 MB.' });
+      return;
+    }
+    next();
+  });
+}, submitComment);
 
 /**
  * @swagger

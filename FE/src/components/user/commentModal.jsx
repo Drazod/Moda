@@ -4,8 +4,11 @@ import { FaTimes, FaStar } from 'react-icons/fa';
 const CommentModal = ({ transaction, onClose, onSubmit }) => {
   const [formData, setFormData] = useState({
     rating: 5,
-    content: ''
+    content: '',
+    heightCm: '',
+    weightKg: ''
   });
+  const [photo, setPhoto] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -21,11 +24,20 @@ const CommentModal = ({ transaction, onClose, onSubmit }) => {
     }
     
     try {
-      await onSubmit({
-        transactionDetailId: transaction.transactionDetailId || transaction.id,
-        content: formData.content.trim(),
-        rating: formData.rating
-      });
+      if (photo?.size > 5 * 1024 * 1024) {
+        setError('Choose a review photo up to 5 MB.');
+        setLoading(false);
+        return;
+      }
+      const review = new FormData();
+      review.set('transactionDetailId', transaction.transactionDetailId || transaction.id);
+      review.set('content', formData.content.trim());
+      review.set('rating', formData.rating);
+      if (typeof transaction.size === 'string') review.set('size', transaction.size);
+      review.set('heightCm', formData.heightCm);
+      review.set('weightKg', formData.weightKg);
+      if (photo) review.set('photo', photo);
+      await onSubmit(review);
       // Success handled by parent component (modal will close)
       setLoading(false);
     } catch (error) {
@@ -117,6 +129,25 @@ const CommentModal = ({ transaction, onClose, onSubmit }) => {
               {formData.content.length}/1024 characters
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-sm">
+              Height (cm)
+              <input className="mt-1 w-full rounded-lg border p-2" type="number" name="heightCm" min="50" max="250"
+                value={formData.heightCm} onChange={handleChange} />
+            </label>
+            <label className="text-sm">
+              Weight (kg)
+              <input className="mt-1 w-full rounded-lg border p-2" type="number" name="weightKg" min="15" max="400"
+                step="0.1" value={formData.weightKg} onChange={handleChange} />
+            </label>
+          </div>
+          <label className="block text-sm">
+            Review photo (optional, up to 5 MB)
+            <input className="mt-1 block w-full" type="file" accept="image/jpeg,image/png,image/webp"
+              onChange={event => setPhoto(event.target.files?.[0] ?? null)} />
+          </label>
+          <p className="text-xs text-[#434237]">Measurements and photos are optional and visible with your review.</p>
 
           <div className="flex gap-3 pt-4">
             <button

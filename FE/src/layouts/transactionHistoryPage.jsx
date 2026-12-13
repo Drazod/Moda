@@ -97,7 +97,7 @@ export default function TransactionHistoryPage() {
 
   const handleCommentSubmit = async (commentData) => {
     try {
-      await axiosInstance.post('/comments/submit', commentData);
+      await axiosInstance.post('/comments/submit', commentData, { headers: { 'Content-Type': undefined } });
       setShowCommentModal(false); setSelectedTransaction(null); setRefreshVersion(v=>v+1);
       notifyAction('Review submitted','Thank you for sharing your review.');
     } catch(error) {notifyAction('Review not submitted',error.response?.data?.message || 'Please try again.');throw error;}

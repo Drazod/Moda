@@ -88,6 +88,9 @@ model Comment {
   transactionDetailId Int
   content             String            @db.VarChar(1024)
   rating              Int // 1-5 star rating
+  heightCm            Int?
+  weightKg            Float?
+  photo               String?           @db.MediumText
   isVerifiedPurchase  Boolean           @default(true) // Always true since linked to transaction
   user                User              @relation(fields: [userId], references: [id])
   transactionDetail   TransactionDetail @relation(fields: [transactionDetailId], references: [id])
