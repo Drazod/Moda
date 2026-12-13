@@ -1,3 +1,4 @@
+import { displayStore, displayPaymentMethod } from '../../../utils/deliveryStatus';
 import { deliveryStatusClass } from "../../../utils/deliveryStatus";
 import React, { useEffect, useState } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
@@ -193,7 +194,7 @@ const DashOMTable = () => {
 
                                     )}
                                 </td>
-                                <td className="py-4"><div>{order.paymentStatus}</div><div className="text-xs">{order.method?.toLowerCase()==='vnpay'?'VNPay':order.method} · {order.deliveryType==='PICKUP'?'Pickup':'Ship'}</div><div className="text-xs">{order.branchName}</div>
+                                <td className="py-4"><div>{order.paymentStatus}</div><div className="text-xs">{displayPaymentMethod(order.method)} · {order.deliveryType==='PICKUP'?'Pickup':'Ship'}</div><div className="text-xs">{displayStore({ name: order.branchName }).name}</div>
                                 {order.pickupDeadline && <div className="text-xs">Pickup by: {new Date(order.pickupDeadline).toLocaleString()}</div>}
                                 {order.completionDescription && <div className="text-xs">{order.completionDescription}</div>}
                                 {order.status==='CANCELLATION_REQUESTED' && <div className="text-red-700 text-xs">Handover locked — cancellation under review</div>}

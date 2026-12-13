@@ -7,6 +7,8 @@ import { useAuth } from "../context/AuthContext";
 import axiosInstance from "../configs/axiosInstance";
 import { NavLink } from "react-router-dom";
 import vnpay from "../assets/cart/vnpay.svg";
+import momo from "../assets/cart/momo.png";
+import { displayStore, displayVoucherCode } from "../utils/deliveryStatus";
 import FulfillmentOptions from "../components/FulfillmentOptions";
 import { IoStorefront, IoHome, IoTrash } from 'react-icons/io5';
 import toast from 'react-hot-toast';
@@ -317,6 +319,10 @@ export default function CartModal({ open, onClose }) {
           {/* LEFT – items list */}
           <div className="space-y-4 min-w-0 pr-4 [scrollbar-gutter:stable] font-medium text-base dashboard-scroll" style={{ maxHeight: "400px" }}>
             {items.map((it) => {
+              const pickup = it.fulfillmentMethod === 'pickup' ? displayStore({
+                code: it.pickupBranchCode, name: it.pickupBranchName,
+                address: it.pickupBranchAddress, phone: it.pickupBranchPhone,
+              }) : null;
               const key = (it.cartItemId ?? it.id) + "-" + (it.sizeId ?? "");
               const imgSrc = it.image || it.imageUrl || it?.Clothes?.mainImg?.url || "/placeholder.png";
               const sizeLabel = it.selectedSize || it.label || it?.Size?.label || "";
@@ -381,10 +387,10 @@ export default function CartModal({ open, onClose }) {
                         onClick={() => setEditingFulfillment(it.cartItemId)}
                         className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-md border border-black/20 bg-[#CDC2AF] px-3 py-2 text-left hover:bg-white/70"
                       >
-                        {it.fulfillmentMethod === 'pickup' ? (
+                        {pickup ? (
                           <>
                             <IoStorefront className="text-sm shrink-0" />
-                            <span className="min-w-0 break-words">Pickup · {it.pickupBranchName} · {it.pickupBranchAddress}</span>
+                            <span className="min-w-0 break-words">{['Pickup', pickup.name, pickup.address, pickup.phone].filter(Boolean).join(' · ')}</span>
                           </>
                         ) : (
                           <>
@@ -456,8 +462,8 @@ export default function CartModal({ open, onClose }) {
             <section aria-label="Voucher" className="rounded-xl border border-black/20 bg-[#CDC2AF] p-4 transition-colors hover:bg-[#efe5d6] focus-within:bg-[#efe5d6]">
               <div className="flex justify-end"><button type="button" onClick={() => setShowVouchers(true)} className="underline underline-offset-4">VOUCHER →</button></div>
               {selectedVoucher && <div className="mt-3 flex items-center justify-between gap-2">
-                <p className="text-[#286041] break-words min-w-0">Applied · {selectedVoucher}</p>
-                <button type="button" aria-label="Remove voucher" className="shrink-0 rounded-full p-2 text-[#a32929] hover:bg-red-100" onClick={() => {setSelectedVoucher('');setVoucherDiscount(null);showCartNotice({ name: selectedVoucher }, 'Voucher removed');}}><IoTrash size={20}/></button>
+                <p className="text-[#286041] break-words min-w-0">Applied · {displayVoucherCode(selectedVoucher)}</p>
+                <button type="button" aria-label="Remove voucher" className="shrink-0 rounded-full p-2 text-[#a32929] hover:bg-red-100" onClick={() => {setSelectedVoucher('');setVoucherDiscount(null);showCartNotice({ name: displayVoucherCode(selectedVoucher) }, 'Voucher removed');}}><IoTrash size={20}/></button>
               </div>}
             </section>
           </div>
@@ -557,19 +563,6 @@ export default function CartModal({ open, onClose }) {
                     <div className="font-semibold text-[#2f2f2f] text-lg">Pay on receipt (COD)</div>
                     <div className="text-sm text-gray-600">{pickupOnly ? "Pickup requires VNPay" : "Place your order now; pay when you receive it."}</div>
                   </button>
-                  {/* Reserved payment option. MoMo integration remains in the backend. */}
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full min-h-20 p-4 rounded-lg border-2 border-[#BFAF92] bg-[#CDC2AF]/40 flex items-center gap-3 cursor-not-allowed opacity-60"
-                  >
-                    <span aria-hidden="true" className="w-12 h-12 flex items-center justify-center text-2xl text-[#434237]">—</span>
-                    <div className="text-left">
-                      <div className="font-semibold text-[#2f2f2f] text-lg">Updated Later</div>
-                      <div className="text-sm text-gray-600">Currently unavailable</div>
-                    </div>
-                  </button>
-
                   {/* VNPay Payment Option */}
                   <button
                     onClick={() => setSelectedPaymentMethod("VNPAY")}
@@ -583,6 +576,19 @@ export default function CartModal({ open, onClose }) {
                     <div className="text-left">
                       <div className="font-semibold text-[#2f2f2f] text-lg">VNPay</div>
                       <div className="text-sm text-gray-600">Pay with VNPay gateway</div>
+                    </div>
+                  </button>
+
+                  {/* Reserved payment option. MoMo integration remains in the backend. */}
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full min-h-20 p-4 rounded-lg border-2 border-[#BFAF92] bg-[#CDC2AF]/40 flex items-center gap-3 cursor-not-allowed opacity-60"
+                  >
+                    <img src={momo} alt="" className="w-12 h-12 object-contain" />
+                    <div className="text-left">
+                      <div className="font-semibold text-[#2f2f2f] text-lg">MoMo</div>
+                      <div className="text-sm text-gray-600">On Fixing Process</div>
                     </div>
                   </button>
 
@@ -617,8 +623,8 @@ export default function CartModal({ open, onClose }) {
           selectedCode={selectedVoucher}
           onApply={(voucher) => {
             if (voucher?.couponCode !== selectedVoucher) {
-              if (voucher) showCartNotice({ name: voucher.couponCode }, 'Voucher applied');
-              else if (selectedVoucher) showCartNotice({ name: selectedVoucher }, 'Voucher removed');
+              if (voucher) showCartNotice({ name: displayVoucherCode(voucher.couponCode) }, 'Voucher applied');
+              else if (selectedVoucher) showCartNotice({ name: displayVoucherCode(selectedVoucher) }, 'Voucher removed');
             }
             setSelectedVoucher(voucher?.couponCode || '');
             setVoucherDiscount(voucher);

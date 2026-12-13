@@ -1,3 +1,4 @@
+import { displayStore } from '../../../utils/deliveryStatus';
 import React, { useEffect, useState } from 'react';
 import { IoPencil, IoTrashOutline, IoLocationOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -77,18 +78,19 @@ const DashBrMTable = ({ onEditBranch, sortOrder, filterStatus }) => {
                         </tr>
                     </thead>
                     <tbody>
-                        {filteredBranches.map((branch) => (
-                            <tr key={branch.id} className="border-b last:border-b-0 hover:bg-gray-50">
+                        {filteredBranches.map((branch) => {
+                            const store = displayStore(branch);
+                            return <tr key={branch.id} className="border-b last:border-b-0 hover:bg-gray-50">
                                 <td className="py-4 font-semibold">{branch.id}</td>
                                 <td className="py-4">{branch.code || 'N/A'}</td>
                                 <td className="py-4">
                                     <div className="flex items-center">
                                         <IoLocationOutline className="mr-2 text-orange-500" />
-                                        {branch.name}
+                                        {store.name}
                                     </div>
                                 </td>
-                                <td className="py-4 text-sm text-gray-600">{branch.address || 'N/A'}</td>
-                                <td className="py-4 text-sm">{branch.phone || 'N/A'}</td>
+                                <td className="py-4 text-sm text-gray-600">{store.address || 'N/A'}</td>
+                                <td className="py-4 text-sm">{store.phone || 'N/A'}</td>
                                 <td className="py-4">
                                     <span className={`px-3 py-1 text-sm rounded-full ${getStatusClass(branch.isActive)}`}>
                                         {branch.isActive ? 'Active' : 'Inactive'}
@@ -108,8 +110,8 @@ const DashBrMTable = ({ onEditBranch, sortOrder, filterStatus }) => {
                                         />
                                     </div>
                                 </td>
-                            </tr>
-                        ))}
+                            </tr>;
+                        })}
                     </tbody>
                 </table>
             )}

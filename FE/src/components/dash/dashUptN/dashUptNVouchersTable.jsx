@@ -1,3 +1,4 @@
+import { displayVoucherCode } from '../../../utils/deliveryStatus';
 import React, { useEffect, useState } from 'react';
 import axiosInstance from '../../../configs/axiosInstance';
 import { IoPencil, IoTrashOutline } from 'react-icons/io5';
@@ -35,7 +36,7 @@ const DashUptNVouchersTable = () => {
         setEditingId(coupon.id);
         setForm({
             discountType: coupon.discountType, audience: coupon.audience,
-            couponCode: coupon.couponCode,
+            couponCode: displayVoucherCode(coupon.couponCode),
             description: coupon.description,
             discount: coupon.discount,
             expiryDate: coupon.expiryDate ? new Date(coupon.expiryDate).toISOString().slice(0, 10) : '',
@@ -47,8 +48,10 @@ const DashUptNVouchersTable = () => {
     const handleUpdate = async (e) => {
         e.preventDefault();
         try {
+            const savedCode = coupons.find(coupon => coupon.id === editingId)?.couponCode;
             await axiosInstance.put(`/coupon/${editingId}`, {
                 ...form,
+                couponCode: form.couponCode === displayVoucherCode(savedCode) ? savedCode : form.couponCode,
                 discount: Number(form.discount),
                 stock: Number(form.stock),
                 isActive,
@@ -116,7 +119,7 @@ const DashUptNVouchersTable = () => {
                         {coupons.map((c) => (
                             <tr key={c.id} className="border-b last:border-b-0">
                                 <td className="py-4">{c.id}</td>
-                                <td className="py-4">{c.couponCode}</td>
+                                <td className="py-4">{displayVoucherCode(c.couponCode)}</td>
                                 <td className="py-4">{c.description}</td>
                                 <td className="py-4">{c.discount}{c.discountType==='FIXED'?' VND':'%'}</td>
                                 <td className="py-4">{c.expiryDate ? new Date(c.expiryDate).toLocaleDateString() : ''}</td>

@@ -1,3 +1,4 @@
+import { displayStore } from '../utils/deliveryStatus';
 import React, { useState, useEffect } from 'react';
 import { IoStorefront, IoHome, IoInformationCircle } from 'react-icons/io5';
 
@@ -62,8 +63,8 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect, ini
   const allocateForPickup = (store) => {
     const available = store.quantity || 0;
     setPickupOptions({
-      store: { branchId: store.branchId, name: store.branchName, code: store.branchCode,
-        address: store.address, phone: store.phone },
+      store: { ...displayStore({ ...store, name: store.branchName, code: store.branchCode }),
+        branchId: store.branchId, code: store.branchCode },
       available,
       shortage: Math.max(0, requestedQty - available),
       choices: [{ id: 'pickup', label: 'Pick up', description: 'Pickup at the selected store',
@@ -80,7 +81,11 @@ const FulfillmentOptions = ({ product, selectedSize, requestedQty, onSelect, ini
 
     return (sizeData.branches || [])
       .filter(b => b.branchCode !== 'ONLINE-WH' && b.isActive && b.quantity >= requestedQty)
-      .sort((a, b) => b.quantity - a.quantity);
+      .sort((a, b) => b.quantity - a.quantity)
+      .map(store => {
+        const details = displayStore({ ...store, name: store.branchName, code: store.branchCode });
+        return { ...store, branchName: details.name, address: details.address, phone: details.phone };
+      });
   };
 
   // ============================================================================

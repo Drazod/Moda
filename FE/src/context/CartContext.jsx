@@ -36,8 +36,10 @@ const mapCartItems = (apiItems = []) =>
     sourceBranchId: item.sourceBranchId ?? null,
     sourceBranchName: item.sourceBranch?.name ?? null,
     pickupBranchId: item.pickupBranchId ?? null,
+    pickupBranchCode: item.pickupBranch?.code ?? null,
     pickupBranchName: item.pickupBranch?.name ?? null,
     pickupBranchAddress: item.pickupBranch?.address ?? null,
+    pickupBranchPhone: item.pickupBranch?.phone ?? null,
     allocationNote: item.allocationNote ?? null,
   }));
 

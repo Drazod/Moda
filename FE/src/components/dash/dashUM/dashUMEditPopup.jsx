@@ -1,3 +1,4 @@
+import { displayStore } from '../../../utils/deliveryStatus';
 import React, { useState, useEffect } from 'react';
 import { IoClose, IoCalendarOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -166,7 +167,7 @@ const DashUMEditPopup = ({ user, onClose }) => {
                                     <option value="">No Branch</option>
                                     {branches.map((branch) => (
                                         <option key={branch.id} value={branch.id}>
-                                            {branch.code} - {branch.name}
+                                            {branch.code} - {displayStore(branch).name}
                                         </option>
                                     ))}
                                 </select>

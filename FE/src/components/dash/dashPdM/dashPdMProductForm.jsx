@@ -1,3 +1,4 @@
+import { displayStore } from '../../../utils/deliveryStatus';
 import React, { useState, useEffect, useRef } from 'react';
 import { IoClose, IoCloudUploadOutline, IoAdd } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -43,7 +44,7 @@ const DashPdMProductForm = ({ mode, product, onClose }) => {
         const fetchBranches = async () => {
             try {
                 const res = await axiosInstance.get('/branch/list');
-                setBranches(res.data);
+                setBranches(res.data.map(branch => ({ ...branch, ...displayStore(branch) })));
             } catch (err) {
                 setBranches([]);
             }
@@ -236,7 +237,7 @@ const DashPdMProductForm = ({ mode, product, onClose }) => {
                             {showBranchList && branches.length > 0 && (
                                 <div className="absolute z-20 left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg mt-1 max-h-48 overflow-auto">
                                     {branches
-                                        .filter(branch => branch.name.toLowerCase().includes(branchCode.toLowerCase()))
+                                        .filter(branch => [branch.name, branch.code].some(value => value?.toLowerCase().includes(branchCode.toLowerCase())))
                                         .map(branch => (
                                             <div
                                                 key={branch.code}
@@ -250,7 +251,7 @@ const DashPdMProductForm = ({ mode, product, onClose }) => {
                                                 {branch.code} - {branch.name}
                                             </div>
                                         ))}
-                                    {branches.filter(branch => branch.name.toLowerCase().includes(branchCode.toLowerCase())).length === 0 && (
+                                    {branches.filter(branch => [branch.name, branch.code].some(value => value?.toLowerCase().includes(branchCode.toLowerCase()))).length === 0 && (
                                         <div className="px-4 py-2 text-gray-400">No matches</div>
                                     )}
                                 </div>

@@ -1,3 +1,4 @@
+import { displayStore } from '../../../utils/deliveryStatus';
 import React, { useState } from 'react';
 import { IoClose } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -41,14 +42,16 @@ const DashBrMEditPopup = ({ branch, onClose }) => {
     };
 
     const initialHours = parseHours(branch?.hours);
-
-    const [formData, setFormData] = useState({
-        name: branch?.name || '',
-        address: branch?.address || '',
-        phone: branch?.phone || '',
+    const display = displayStore(branch ?? undefined);
+    const initialFormData = {
+        name: display.name || '',
+        address: display.address || '',
+        phone: display.phone || '',
         code: branch?.code || '',
         isActive: branch?.isActive ?? true,
-    });
+    };
+
+    const [formData, setFormData] = useState(initialFormData);
     const [loading, setLoading] = useState(false);
 
     // Hours configuration
@@ -98,6 +101,10 @@ const DashBrMEditPopup = ({ branch, onClose }) => {
             setLoading(true);
             await axiosInstance.put(`/admin/branches/${branch.id}`, {
                 ...formData,
+                // Do not persist a presentation-only alias when editing other fields.
+                name: formData.name === initialFormData.name ? branch.name : formData.name,
+                address: formData.address === initialFormData.address ? branch.address : formData.address,
+                phone: formData.phone === initialFormData.phone ? branch.phone : formData.phone,
                 hours: hoursString
             });
             toast.success('Branch updated successfully');
@@ -112,13 +119,7 @@ const DashBrMEditPopup = ({ branch, onClose }) => {
     };
 
     const handleReset = () => {
-        setFormData({
-            name: branch?.name || '',
-            address: branch?.address || '',
-            phone: branch?.phone || '',
-            code: branch?.code || '',
-            isActive: branch?.isActive ?? true,
-        });
+        setFormData(initialFormData);
         setWeekdayStart(initialHours.weekdayStart);
         setWeekdayEnd(initialHours.weekdayEnd);
         setWeekendStart(initialHours.weekendStart);

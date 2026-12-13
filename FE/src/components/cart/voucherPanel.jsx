@@ -1,3 +1,4 @@
+import { displayVoucherCode } from '../../utils/deliveryStatus';
 import React, { useEffect, useState } from 'react';
 import axiosInstance from '../../configs/axiosInstance';
 const money = value => `${Number(value).toLocaleString('en-US')} VND`;
@@ -32,7 +33,7 @@ export default function VoucherPanel({ onClose, onApply, selectedCode = '' }) {
           return <button type="button" role="radio" aria-checked={picked} disabled={!available} key={v.id}
             onClick={()=>setSelected(picked?'':v.couponCode)} className={`block w-full text-left rounded-xl border p-4 transition ${dim?'bg-[#b3a88f] border-black/10':'bg-[#faf4e8] border-[#54766b]'} ${picked?'ring-2 ring-[#345a46]':''} disabled:cursor-not-allowed`}>
             <div className="flex justify-between gap-3"><strong className="text-xl font-bold">{v.discountType==='FIXED'?money(v.discount):`−${v.discount}%`}</strong><span className={v.status==='USED'?'text-[#8a2929] font-semibold':available?'text-[#286041] font-semibold':'text-[#6f5540]'}>{v.status==='USED'?'Used':available?'Available':v.status==='RESERVED'?'Reserved':v.status==='EXPIRED'?'Expired':v.status==='INACTIVE'?'Inactive':'Unavailable'}</span></div>
-            <p className="mt-1 font-normal">{v.couponCode}</p>
+            <p className="mt-1 font-normal">{displayVoucherCode(v.couponCode)}</p>
             <p className="text-sm mt-1">Your uses left: {v.remainingUses}</p>
             <p className="text-sm mt-1">{v.conditions}</p>
           </button>;

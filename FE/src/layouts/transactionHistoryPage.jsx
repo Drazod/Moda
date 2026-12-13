@@ -1,3 +1,4 @@
+import { displayPaymentMethod, displayVoucherCode } from '../utils/deliveryStatus';
 import { Link } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import OrderDialog, { ReceiptConfirmation } from "../components/user/orderDialog";
@@ -204,11 +205,11 @@ export default function TransactionHistoryPage() {
                     <OrderDialog title={`Order ${order.orderId}`} onClose={() => setActiveOrderId(null)}>
                       <div className="mb-5 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.7fr)] gap-5 items-start"><div className="space-y-2 leading-relaxed">
                         <p>{order.date} · {order.time}</p>
-                        <p>Payment method: <strong>{order.method?.toLowerCase() === 'vnpay' ? 'VNPay' : order.method || 'Unavailable'}</strong></p>
+                        <p>Payment method: <strong>{displayPaymentMethod(order.method)}</strong></p>
                         <p>Payment Status: <strong>{order.items[0]?.paymentStatusLabel || order.paymentStatus || 'Unverified'}</strong></p>
                         <p>Total Price: <strong>{order.totalPrice}</strong></p>
                         {order.items[0]?.pickupDeadline && <p>Pickup by: <strong>{new Date(order.items[0].pickupDeadline).toLocaleString()}</strong> (72 hours after confirmed payment)</p>}
-                        {order.couponCode && <p>Voucher: {order.couponCode}</p>}
+                        {order.couponCode && <p>Voucher: {displayVoucherCode(order.couponCode)}</p>}
                         {order.subtotal != null && <p>Subtotal: {order.subtotal.toLocaleString('en-US')} VND</p>}
                         {order.voucherDiscount != null && <p>Voucher discount: −{order.voucherDiscount.toLocaleString('en-US')} VND</p>}
                       </div><aside className="flex flex-col items-end gap-3 text-right">
