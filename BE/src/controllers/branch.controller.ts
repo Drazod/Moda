@@ -2,14 +2,24 @@ import { Request, Response } from 'express';
 import { prisma } from '..';
 
 export const branchCreate = async (req: Request, res: Response) => {
-    const { code, name, address, phone, hours} = req.body;
+    const { code, name, address, phone, hours, isActive } = req.body;
+    if (![code, name, address].every(value => typeof value === 'string' && value.trim())) {
+        return res.status(400).json({ message: 'Branch code, name and address are required.' });
+    }
     try {
-        const branch = await prisma.branch.create({
-        data: { code, name, address, phone, hours, isActive: true },
+        const branch = await prisma.$transaction(async tx => {
+            const row = await tx.branch.create({
+                data: { code: code.trim(), name: name.trim(), address: address.trim(), phone, hours, isActive: isActive !== false },
+            });
+            await tx.log.create({ data: {
+                userId: req.user!.id, userName: req.user!.name, action: `Created branch ${row.code} (#${row.id})`,
+            } });
+            return row;
         });
-        res.status(201).json({ message: "Branch created", branch });
+        res.status(201).json({ message: 'Branch created', branch });
     } catch (error) {
-        res.status(500).json({ message: 'Internal server error' });
+        if ((error as { code?: string }).code === 'P2002') return res.status(409).json({ message: 'Branch code already exists.' });
+        res.status(500).json({ message: 'Unable to create branch.' });
     }
 }
 
@@ -18,9 +28,15 @@ export const updateBranch = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { code, name, address, phone, hours, isActive } = req.body;
-    const branch = await prisma.branch.update({
-      where: { id: parseInt(id) },
-      data: { code, name, address, phone, hours, isActive },
+    const branch = await prisma.$transaction(async tx => {
+      const row = await tx.branch.update({
+        where: { id: Number(id) }, data: { code, name, address, phone, hours, isActive },
+      });
+      await tx.log.create({ data: {
+        userId: req.user!.id, userName: req.user!.name,
+        action: `${isActive === false ? 'Deactivated' : 'Updated'} branch ${row.code} (#${row.id})`,
+      } });
+      return row;
     });
     res.status(200).json({ message: "Branch updated", branch });
   } catch (error) {

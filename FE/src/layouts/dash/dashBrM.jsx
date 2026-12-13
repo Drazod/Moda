@@ -1,3 +1,4 @@
+import { useAdminList } from '../../components/dash/dashHeader';
 import React, { useState } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
 import DashBrMTable from '../../components/dash/dashBrM/dashBrMTable';
@@ -6,6 +7,8 @@ import DashBrMAddPopup from '../../components/dash/dashBrM/dashBrMAddPopup';
 
 const DashBrM_Main = () => {
   // state - popup open/close
+  const [revision, setRevision] = useState(0);
+  const refreshLists = () => setRevision(n => n + 1);
   const [isEditPopupOpen, setIsEditPopupOpen] = useState(false);
   const [isAddPopupOpen, setIsAddPopupOpen] = useState(false);
   // state - edit branch
@@ -13,7 +16,9 @@ const DashBrM_Main = () => {
 
   // filter/sort state
   const [filterStatus, setFilterStatus] = useState('all'); // 'all', 'active', 'inactive'
-  const [sortOrder, setSortOrder] = useState('asc'); // 'asc', 'desc'
+  const { asc, change } = useAdminList();
+  const sortOrder = asc ? 'asc' : 'desc';
+  const setSortOrder = order => change('sort', order === 'asc' ? 'asc' : ''); // 'asc', 'desc'
 
   // open edit popup
   const handleEditBranch = (branch) => {
@@ -52,7 +57,7 @@ const DashBrM_Main = () => {
             className="bg-white px-4 py-2 rounded-full shadow-sm flex items-center text-sm" 
             onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
           >
-            {sortOrder === 'asc' ? 'Ascending Id' : 'Descending Id'} <FaChevronDown className="ml-2 text-xs" />
+            {sortOrder === 'asc' ? 'Ascending' : 'Descending'} <FaChevronDown className="ml-2 text-xs" />
           </button>
           <button 
             className="bg-white px-4 py-2 rounded-full shadow-sm flex items-center text-sm"
@@ -69,7 +74,7 @@ const DashBrM_Main = () => {
       </div>
       
       {/* Component table */}
-      <DashBrMTable
+      <DashBrMTable key={revision}
         onEditBranch={handleEditBranch}
         sortOrder={sortOrder}
         filterStatus={filterStatus}
@@ -77,7 +82,7 @@ const DashBrM_Main = () => {
       
       {/* Edit Popup */}
       {isEditPopupOpen && selectedBranch && (
-        <DashBrMEditPopup
+        <DashBrMEditPopup onSaved={refreshLists}
           branch={selectedBranch}
           onClose={handleCloseEditPopup}
         />
@@ -85,7 +90,7 @@ const DashBrM_Main = () => {
 
       {/* Add Popup */}
       {isAddPopupOpen && (
-        <DashBrMAddPopup
+        <DashBrMAddPopup onSaved={refreshLists}
           onClose={handleCloseAddPopup}
         />
       )}

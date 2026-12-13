@@ -4,7 +4,7 @@ import { IoClose } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
 import toast from 'react-hot-toast';
 
-const DashBrMEditPopup = ({ branch, onClose }) => {
+const DashBrMEditPopup = ({ branch, onClose, onSaved }) => {
     // Parse existing hours
     const parseHours = (hoursString) => {
         if (!hoursString) {
@@ -19,8 +19,8 @@ const DashBrMEditPopup = ({ branch, onClose }) => {
         try {
             // Example: "Mon-Fri: 9:00 AM - 9:00 PM, Sat-Sun: 10:00 AM - 10:00 PM"
             const parts = hoursString.split(',').map(p => p.trim());
-            const weekdayPart = parts[0]?.split(':')[1]?.trim() || '';
-            const weekendPart = parts[1]?.split(':')[1]?.trim() || '';
+            const weekdayPart = parts[0]?.replace(/^[^:]*:/, '').trim() || '';
+            const weekendPart = parts[1]?.replace(/^[^:]*:/, '').trim() || '';
             
             const [wdStart, wdEnd] = weekdayPart.split('-').map(t => t.trim());
             const [weStart, weEnd] = weekendPart.split('-').map(t => t.trim());
@@ -99,7 +99,7 @@ const DashBrMEditPopup = ({ branch, onClose }) => {
 
         try {
             setLoading(true);
-            await axiosInstance.put(`/admin/branches/${branch.id}`, {
+            await axiosInstance.put(`/branch/${branch.id}`, {
                 ...formData,
                 // Do not persist a presentation-only alias when editing other fields.
                 name: formData.name === initialFormData.name ? branch.name : formData.name,
@@ -110,7 +110,7 @@ const DashBrMEditPopup = ({ branch, onClose }) => {
             toast.success('Branch updated successfully');
             onClose();
             // Trigger refresh in parent component
-            window.location.reload();
+            onSaved?.();
         } catch (err) {
             toast.error(err?.response?.data?.message || 'Failed to update branch');
         } finally {

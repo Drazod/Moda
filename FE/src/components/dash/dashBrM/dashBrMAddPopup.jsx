@@ -3,7 +3,7 @@ import { IoClose } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
 import toast from 'react-hot-toast';
 
-const DashBrMAddPopup = ({ onClose }) => {
+const DashBrMAddPopup = ({ onClose, onSaved }) => {
     const [formData, setFormData] = useState({
         name: '',
         address: '',
@@ -49,8 +49,8 @@ const DashBrMAddPopup = ({ onClose }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         
-        if (!formData.name.trim()) {
-            toast.error('Branch name is required');
+        if (!formData.name.trim() || !formData.code.trim() || !formData.address.trim()) {
+            toast.error('Name, code and address are required');
             return;
         }
 
@@ -66,7 +66,7 @@ const DashBrMAddPopup = ({ onClose }) => {
             toast.success('Branch added successfully');
             onClose();
             // Trigger refresh in parent component
-            window.location.reload();
+            onSaved?.();
         } catch (err) {
             toast.error(err?.response?.data?.message || 'Failed to add branch');
         } finally {
