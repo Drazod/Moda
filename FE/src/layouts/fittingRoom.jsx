@@ -1,16 +1,46 @@
 import { useState, useRef, useEffect } from 'react';
-import { IoClose, IoCamera, IoCloudUpload, IoDownload, IoRefresh, IoInformationCircleOutline } from 'react-icons/io5';
+import { IoClose, IoCamera, IoCloudUpload, IoDownload, IoRefresh, IoInformationCircleOutline, IoTimeOutline } from 'react-icons/io5';
 import Header from '../components/header';
 import Footer from '../components/footer';
 import {HiSparkles} from 'react-icons/hi2';
-import toast from 'react-hot-toast';
+import { TradeSelect } from './c2c/tradeTheme';
+import { deleteTryOnHistory, downloadTryOnBlob, readTryOnHistory, rememberTryOn, tryOnNotice } from '../components/VirtualTryOn';
 import axiosInstance from '../configs/axiosInstance';
-import { useNavigate } from 'react-router-dom';
 import featurepic from "../assets/homepage/featurepic.png";
 import banner from  "../assets/tryon/tryonBanner.png";
 
+function HistoryImage({ item, disabled, onUse, onDelete }) {
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [preview, setPreview] = useState("");
+    useEffect(() => {
+        const url = URL.createObjectURL(item.blob);
+        setPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [item.blob]);
+    return (
+        <article className="rounded-lg border border-[#BFAF92] p-2 text-[0.9625rem]">
+            <img src={preview || undefined} alt="Saved try-on image" className="h-[clamp(2rem,18dvh,10rem)] w-full rounded object-contain" />
+            <p>{item.photoMode === "upper" ? "Camera" : item.photoMode === "outfit" ? "Upload" : "Result"}</p>
+            <time dateTime={new Date(item.createdAt).toISOString()} className="block text-[0.825rem]">
+                {new Date(item.createdAt).toLocaleString()}
+            </time>
+            <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="rounded bg-[#E6DAC4] px-2 py-1"
+                    onClick={() => downloadTryOnBlob(item.blob, "moda-try-on")}>Download</button>
+                <button type="button" className="rounded bg-[#434237] px-2 py-1 text-white disabled:opacity-50"
+                    disabled={disabled} onClick={onUse}>{item.photoMode ? "Reuse" : "View result"}</button>
+                {confirmDelete ? (
+                    <>
+                        <button type="button" className="rounded bg-[#E6DAC4] px-2 py-1" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                        <button type="button" className="rounded bg-[#434237] px-2 py-1 text-white" onClick={onDelete}>Confirm delete</button>
+                    </>
+                ) : <button type="button" className="rounded border border-[#BFAF92] px-2 py-1" onClick={() => setConfirmDelete(true)}>Delete</button>}
+            </div>
+        </article>
+    );
+}
+
 const FittingRoom = () => {
-    const navigate = useNavigate();
     const [userImage, setUserImage] = useState(null);
     const [userImageBlob, setUserImageBlob] = useState(null); // Store blob for upload
     const [processedImage, setProcessedImage] = useState(null);
@@ -18,49 +48,42 @@ const FittingRoom = () => {
     const [useCamera, setUseCamera] = useState(false);
     const [stream, setStream] = useState(null);
     const [products, setProducts] = useState([]);
-    const [selectedProduct, setSelectedProduct] = useState(null); 
-    const [loading, setLoading] = useState(true);
+    const [selectedProduct, setSelectedProduct] = useState(null);
+    const [selectedBottom, setSelectedBottom] = useState(null);
+    const [photoMode, setPhotoMode] = useState("outfit");
+    const [preference, setPreference] = useState("everyday");
+    const [audience, setAudience] = useState("all");
+    const isBottom = product => ["Pants", "Shorts"].includes(product.category?.name);
+    const selectedItems = [selectedProduct, selectedBottom].filter(Boolean);
+    const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [showGuide, setShowGuide] = useState(false);
-    const [currentStep, setCurrentStep] = useState(0);
-
+    const [history, setHistory] = useState([]);
+    const [historyPage, setHistoryPage] = useState(0);
+    const historyPageSize = 4;
+    const historyPageCount = Math.max(1, Math.ceil(history.length / historyPageSize));
+    const historyDialog = useRef(null);
+    const [historyKind, setHistoryKind] = useState("photos");
     const tryOnSectionRef = useRef(null);
     const uploadRef = useRef(null);
     const productListRef = useRef(null);
     const actionButtonsRef = useRef(null);
 
-    const guideSteps = [
-    {
-        id: "upload",
-        title: "Step 1 · Add your photo",
-        description: "Upload a clear full-body photo or use your camera to take one.",
-    },
-    {
-        id: "productList",
-        title: "Step 2 · Pick a product",
-        description: "Choose an item from the right panel. The selected one will be highlighted.",
-    },
-    {
-        id: "actions",
-        title: "Step 3 · Try it on",
-        description: "Click “Try On This Product” to see the outfit on you.",
-    },
-        {
-        id: "actions",
-        title: "Step 4 · Result & Download",
-        description: "You will see the final result and can download your outfit.",
-    }
-    ];
+    const openHistory = async kind => {
+        try {
+            const rows = await readTryOnHistory(kind);
+            setHistoryKind(kind);
+            setHistoryPage(0);
+            setHistory(rows);
+            historyDialog.current?.showModal();
+        } catch {
+            tryOnNotice("Image history is unavailable.");
+        }
+    };
 
     const fileInputRef = useRef(null);
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
-    const PAGE_SIZE = 6;
-    const [page, setPage] = useState(1);
-    const totalPages = Math.ceil(products?.length / PAGE_SIZE);
-    const paginatedProducts = products?.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-    // Start camera
     const startCamera = async () => {
         try {
         const mediaStream = await navigator.mediaDevices.getUserMedia({ 
@@ -73,30 +96,10 @@ const FittingRoom = () => {
         setStream(mediaStream);
         setUseCamera(true);
         } catch (error) {
-        toast.error('Failed to access camera. Please check permissions.');
+        tryOnNotice('Failed to access camera. Please check permissions.');
         console.error('Camera error:', error);
         }
     };
-useEffect(() => {
-  if (!tryOnSectionRef.current) return;
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          setShowGuide(true);
-          setCurrentStep(0);
-        }
-      });
-    },
-    { threshold: 0.3 }
-  );
-
-  observer.observe(tryOnSectionRef.current);
-
-  return () => observer.disconnect();
-}, []);
-
 // Update video element when stream changes
 useEffect(() => {
     if (stream && videoRef.current && useCamera) {
@@ -108,25 +111,34 @@ useEffect(() => {
     }
 }, [stream, useCamera]);
 
-const handleProductClick = (product) => {
-    setSelectedProduct(product);
+const handleProductClick = product => {
+    if (isBottom(product)) setSelectedBottom(product);
+    else setSelectedProduct(product);
+    setProcessedImage(null);
+    tryOnNotice(`${product.name} selected.`);
 };
-  
+
 useEffect(() => {
-    const fetchProducts = async () => {
-    setLoading(true);
+    setProducts([]);
+    setSelectedProduct(null);
+    setSelectedBottom(null);
+    setProcessedImage(null);
     setError("");
-    try {
-        const res = await axiosInstance.get('/clothes/list');
-        setProducts(res.data);
-    } catch (err) {
-        setError("Failed to load products.");
-    } finally {
-        setLoading(false);
-    }
-    };
-    fetchProducts();
-}, []);
+    if (!userImageBlob) { setLoading(false); return; }
+    const controller = new AbortController();
+    const form = new FormData();
+    form.append("humanImage", userImageBlob, "photo.jpg");
+    form.append("mode", photoMode);
+    form.append("preference", preference);
+    form.append("audience", audience);
+    setLoading(true);
+    axiosInstance.post("/virtual-tryon/stylist", form, { headers: { "Content-Type": "multipart/form-data" }, signal: controller.signal, timeout: 60000 })
+        .then(response => setProducts(response.data))
+        .catch(error => {
+            if (!controller.signal.aborted) setError(error.response?.data?.error || "Stylist is unavailable.");
+        }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+}, [userImageBlob, photoMode, preference, audience]);
 
 // Stop camera
 const stopCamera = () => {
@@ -143,13 +155,13 @@ const capturePhoto = () => {
     const canvas = canvasRef.current;
     
     if (!video || !canvas) {
-    toast.error('Camera not ready');
+    tryOnNotice('Camera not ready');
     return;
     }
     
     // Check if video is ready
     if (video.videoWidth === 0 || video.videoHeight === 0) {
-    toast.error('Please wait for camera to initialize');
+    tryOnNotice('Please wait for camera to initialize');
     return;
     }
     
@@ -164,29 +176,35 @@ const capturePhoto = () => {
     // Convert canvas to blob and create file
     canvas.toBlob((blob) => {
     if (!blob) {
-        toast.error('Failed to capture photo');
+        tryOnNotice('Failed to capture photo');
         return;
     }
     
     const url = URL.createObjectURL(blob);
     setUserImage(url);
+    setPhotoMode("upper");
     setUserImageBlob(blob); // Store blob for API upload
     stopCamera();
-    toast.success('Photo captured!');
+    void rememberTryOn('photos', blob, 'upper');
+    tryOnNotice('Photo captured!');
     }, 'image/jpeg', 0.95);
 };
 
 // Handle file upload
 const handleFileSelect = (e) => {
     const file = e.target.files[0];
+    e.target.value = "";
     if (file) {
-    if (!file.type.startsWith('image/')) {
-        toast.error('Please select an image file');
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+        tryOnNotice('Choose a JPG or PNG no larger than 10 MB.');
         return;
     }
     // Store both the file and the preview URL
-    setUserImageBlob(file);
+    setPhotoMode("outfit");
+        setUserImageBlob(file);
     handleImageUpload(file);
+    void rememberTryOn("photos", file, "outfit");
+    tryOnNotice("Photo uploaded.");
     }
 };
 
@@ -201,85 +219,42 @@ const handleImageUpload = (file) => {
 
 // Virtual try-on processing
 const processVirtualTryOn = async () => {
-    if (!userImage || !selectedProduct) {
-    toast.error('Please upload your photo first');
-    return;
-    }
-
-    if (!userImageBlob) {
-    toast.error('Image data not available');
-    return;
-    }
-
-    if (!selectedProduct.mainImg?.url) {
-    toast.error('Product image not available');
-    return;
-    }
-
+    if (isProcessing || !userImageBlob || !selectedProduct || (photoMode === "outfit" && !selectedBottom)) return;
     setIsProcessing(true);
-    
+    tryOnNotice("Generating your preview…");
     try {
-    // Send user image as file and product image as URL
-    // Backend will fetch the product image to avoid CORS issues
-    const formData = new FormData();
-    formData.append('humanImage', userImageBlob, 'user-photo.jpg');
-    formData.append('clothImageUrl', selectedProduct.mainImg.url);
-    
-    console.log('🚀 Sending virtual try-on request...');
-    console.log('User image size:', userImageBlob.size, 'bytes');
-    console.log('Product image URL:', selectedProduct.mainImg.url);
-    
-    // Call your backend API
-    const response = await axiosInstance.post('/virtual-tryon', formData, {
-        headers: {
-        'Content-Type': 'multipart/form-data',
-        },
-        timeout: 300000, // 300 seconds timeout for AI processing
-    });
-    
-    console.log('✅ Response received:', response.data);
-    
-    // Get base64 image from response
-    const { imageBase64 } = response.data;
-    
-    if (!imageBase64) {
-        throw new Error('No result image received from server');
-    }
-    
-    // Convert base64 to displayable image
-    const resultImageUrl = `data:image/png;base64,${imageBase64}`;
-    setProcessedImage(resultImageUrl);
-    
-    toast.success('Virtual try-on complete! 🎉');
+        const form = new FormData();
+        form.append("humanImage", userImageBlob, "photo.jpg");
+        form.append("mode", photoMode);
+        form.append("productIds", JSON.stringify(selectedItems.map(item => item.id)));
+        const { data } = await axiosInstance.post("/virtual-tryon", form, { headers: { "Content-Type": "multipart/form-data" }, timeout: 140000 });
+        setProcessedImage(data.resultImageUrl);
+        void rememberTryOn("results", data.resultImageUrl);
+        tryOnNotice("Virtual try-on complete");
     } catch (error) {
-    console.error('❌ Virtual try-on error:', error);
-    
-    if (error.response?.status === 400) {
-        toast.error(error.response?.data?.error || 'Invalid request. Please try again.');
-    } else if (error.code === 'ECONNABORTED') {
-        toast.error('Processing timeout. Please try again.');
-    } else if (error.message?.includes('fetch')) {
-        toast.error('Failed to load product image. Please try again.');
-    } else {
-        toast.error('Failed to process virtual try-on. Please try again.');
-    }
+        tryOnNotice(error.response?.status === 401 ? "Sign in to try on products." :
+            error.response?.data?.error || "No result was confirmed. Check before retrying.");
     } finally {
-    setIsProcessing(false);
+        setIsProcessing(false);
     }
 };
 
 // Download result
-const downloadResult = () => {
+const downloadResult = async () => {
     if (!processedImage) return;
-    const link = document.createElement('a');
-    link.href = processedImage;
-    link.download = `virtual-tryon-${product?.name || 'result'}.jpg`;
-    link.click();
-    toast.success('Image downloaded!');
+    try {
+        const response = await fetch(processedImage);
+        if (!response.ok) throw new Error("Image unavailable");
+        downloadTryOnBlob(await response.blob(), "virtual-try-on");
+        tryOnNotice("Image downloaded.");
+    } catch {
+        tryOnNotice("The image could not be downloaded.");
+    }
 };
 
 // Reset
 const reset = () => {
+    if (isProcessing) return;
     setUserImage(null);
     setUserImageBlob(null);
     setProcessedImage(null);
@@ -294,7 +269,7 @@ useEffect(() => {
 }, []);
 
 return (
-    <div className="relative-container noise-overlay min-h-screen flex flex-col">
+    <div className="relative-container noise-overlay min-h-screen flex flex-col text-[1.1rem]">
         <Header/>
         {/* Hero Section */}
         <section className="relative mt-16 grid grid-cols-3 px-4 py-8 bg-[#E8DCC4] min-h-[90vh]  items-center justify-center overflow-hidden">
@@ -320,10 +295,10 @@ return (
                 </div>
 
                 {/* Main Title */}
-                <h1 className="text-7xl font-bold text-[#434237] mb-2 tracking-tight">
+                <h1 className="text-[4.95rem] font-bold text-[#434237] mb-2 tracking-tight">
                     VIRTUAL
                 </h1>
-                <h1 className="text-7xl font-bold text-[#434237] mb-8 tracking-widest" style={{ 
+                <h1 className="text-[4.95rem] font-bold text-[#434237] mb-8 tracking-widest" style={{
                     WebkitTextStroke: '2px #434237',
                     WebkitTextFillColor: 'transparent',
                     letterSpacing: '0.1em'
@@ -332,7 +307,7 @@ return (
                 </h1>
 
                 {/* Subtitle */}
-                <p className="text-lg text-[#434237] mb-8 tracking-wide uppercase">
+                <p className="text-[1.2375rem] text-[#434237] mb-8 tracking-wide uppercase">
                     EXPLORE STYLE WITHOUT BORDERS
                 </p>
 
@@ -341,7 +316,7 @@ return (
                     onClick={() => {
                         tryOnSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
                     }}
-                    className="bg-black text-white px-12 py-4 rounded-full text-lg font-semibold hover:bg-gray-800 transition-all duration-300 shadow-lg"
+                    className="bg-black text-white px-12 py-4 rounded-full text-[1.2375rem] font-semibold hover:bg-gray-800 transition-all duration-300 shadow-lg"
                 >
                     TRY NOW
                 </button>
@@ -355,139 +330,40 @@ return (
                     />
                 </div>
             </div>
-            <div className="grid grid-cols-3 gap-3 max-h-[80vh] overflow-hidden">
-                {/* Column 1 - Scrolls Down */}
-                <div className="flex flex-col gap-3 animate-scroll-down">
-                    {[...products, ...products].slice(0, 12).map((product, idx) => (
-                        <div
-                            key={`col1-${idx}`}
-                            onClick={() => handleProductClick(product)}
-                            className={`cursor-pointer flex-shrink-0 ${
-                                selectedProduct?._id === product._id
-                                    ? 'border-2 border-[#434237]'
-                                    : ''
-                            }`}
-                        >
-                            <div className="relative bg-[#E8E4DC] overflow-hidden aspect-square ">
-                                <img
-                                    src={product.mainImg?.url || product.image || ''}
-                                    alt={product.name}
-                                    className="w-full h-auto object-cover"
-                                />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Column 2 - Scrolls Up */}
-                <div className="flex flex-col gap-3 animate-scroll-up">
-                    {[...products, ...products].slice(3, 15).map((product, idx) => (
-                        <div
-                            key={`col2-${idx}`}
-                            onClick={() => handleProductClick(product)}
-                            className={`cursor-pointer flex-shrink-0 ${
-                                selectedProduct?._id === product._id
-                                    ? 'border-2 border-[#434237]'
-                                    : ''
-                            }`}
-                        >
-                            <div className="relative bg-[#E8E4DC] overflow-hidden aspect-square ">
-                                <img
-                                    src={product.mainImg?.url || product.image || ''}
-                                    alt={product.name}
-                                    className="w-full h-full object-cover"
-                                />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Column 3 - Scrolls Down */}
-                <div className="flex flex-col gap-3 animate-scroll-down-slow">
-                    {[...products, ...products].slice(6, 18).map((product, idx) => (
-                        <div
-                            key={`col3-${idx}`}
-                            onClick={() => handleProductClick(product)}
-                            className={`cursor-pointer flex-shrink-0 ${
-                                selectedProduct?._id === product._id
-                                    ? 'border-2 border-[#434237]'
-                                    : ''
-                            }`}
-                        >
-                            <div className="relative bg-[#E8E4DC] overflow-hidden aspect-square ">
-                                <img
-                                    src={product.mainImg?.url || product.image || ''}
-                                    alt={product.name}
-                                    className="w-full h-full object-cover"
-                                />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
         </section>
             
-        <div  ref={tryOnSectionRef} className="flex max-h-[80vh] px-4 py-8 gap-2">
-            <div className="w-2/4  gap-6 border-t border-[#434237] pt-4 px-2">
+        <div  ref={tryOnSectionRef} className="grid grid-cols-1 items-start gap-4 px-4 py-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,7fr)_minmax(0,6fr)]">
+            <div className="min-w-0 gap-6 border-t border-[#434237] pt-4 px-2">
                 <div className="flex items-center gap-2 mb-2">
-                    <h3 className="text-xl font-semibold text-[#434237]">1. Upload Your Photo</h3>
-                    <div className="relative">
-                        <button
-                            onClick={() => {
-                                setShowGuide(prev => prev && currentStep === 0 ? false : true);
-                                setCurrentStep(0);
-                            }}
-                            className="p-1 hover:bg-[#BFAF92]/20 rounded-full transition"
-                            title="Show guide"
-                        >
-                            <IoInformationCircleOutline className="text-2xl text-[#BFAF92]" />
+                    <h3 className="text-[1.375rem] font-semibold text-[#434237]">1. Upload Your Photo</h3>
+                    <div className="relative" onKeyDown={event => {
+                        if (event.key === "Escape") setShowGuide(false);
+                    }}>
+                        <button type="button" aria-label="Show guide" aria-expanded={showGuide}
+                            onClick={() => setShowGuide(open => !open)} className="rounded-full p-1 hover:bg-[#BFAF92]/20">
+                            <IoInformationCircleOutline className="text-[1.65rem] text-[#434237]" />
                         </button>
-                        {showGuide && currentStep === 0 && (
-                            <div className="absolute left-0 top-10 z-50 w-80 max-w-[90vw]">
-                                <div className="bg-white border border-[#BFAF92] rounded-2xl shadow-xl p-4">
-                                    <button
-                                        onClick={() => setShowGuide(false)}
-                                        className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100"
-                                    >
-                                        <IoClose className="text-sm" />
-                                    </button>
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="flex items-center justify-center w-7 h-7 rounded-full bg-[#BFAF92] text-white">
-                                            <HiSparkles className="text-base" />
-                                        </div>
-                                        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                            Virtual Try-On Guide
-                                        </span>
-                                    </div>
-                                    <h4 className="text-sm font-semibold text-[#1D1A05] mb-1">
-                                        {guideSteps[0].title}
-                                    </h4>
-                                    <p className="text-xs text-gray-700 mb-3">
-                                        {guideSteps[0].description}
-                                    </p>
-                                    <div className="flex justify-between items-center">
-                                        <button
-                                            onClick={() => setShowGuide(false)}
-                                            className="text-xs text-gray-500 hover:underline"
-                                        >
-                                            Skip
-                                        </button>
-                                        <button
-                                            onClick={() => setCurrentStep(1)}
-                                            className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#BFAF92] text-white hover:bg-[#a89d7e]"
-                                        >
-                                            Next
-                                        </button>
-                                    </div>
-                                </div>
+                        {showGuide && (
+                            <div className="absolute left-0 top-10 z-50 w-80 max-w-[75vw] rounded-2xl border border-[#BFAF92] bg-[#fffaf1] p-4 shadow-xl">
+                                <h4 className="mb-2 font-semibold">Tips for Best Results:</h4>
+                                <ul className="list-disc space-y-1 pl-4 text-[0.9625rem] text-[#434237]">
+                                    <li>Use a plain background and good lighting.</li>
+                                    <li>Face the camera with your arms at your sides.</li>
+                                    <li>Wear fitted clothing for a clearer preview.</li>
+                                    <li>Use a full-body photo for an outfit.</li>
+                                </ul>
                             </div>
                         )}
                     </div>
+                    <button type="button" aria-label="Photo history" onClick={() => openHistory("photos")}
+                        className="rounded-full p-1 text-[#434237] hover:bg-[#BFAF92]/20">
+                        <IoTimeOutline className="text-[1.65rem]" />
+                    </button>
                 </div>
                 
                 {!userImage && !useCamera ? (
                 // Upload/Camera Selection
-                <div ref={uploadRef} className="grid grid-rows-1 md:grid-rows-2 gap-6">
+                <div ref={uploadRef} className="grid gap-6">
                     {/* Upload Option */}
                     <div className=" grid grid-cols-2 gap-6">
                         <div
@@ -495,11 +371,11 @@ return (
                         className="border-2 border-dashed border-[#BFAF92] rounded-2xl p-12 flex flex-col items-center justify-center cursor-pointer hover:bg-[#E8E4DC] transition"
                         >
                             <IoCloudUpload className="text-6xl text-[#BFAF92] mb-4" />
-                            <h3 className="text-xl font-semibold mb-2">Upload Photo</h3>
-                            <p className="text-sm text-gray-600 text-center">
+                            <h3 className="text-[1.375rem] font-semibold mb-2">Upload Photo</h3>
+                            <p className="text-[0.9625rem] text-gray-600 text-center">
                                 Click to select a photo from your device
                             </p>
-                            <p className="text-xs text-gray-500 mt-2">
+                            <p className="text-[0.825rem] text-gray-500 mt-2">
                                 Supported: JPG, PNG (Max 10MB)
                             </p>
                         </div>
@@ -510,11 +386,11 @@ return (
                         className="border-2 border-dashed border-[#BFAF92] rounded-2xl p-12 flex flex-col items-center justify-center cursor-pointer hover:bg-[#E8E4DC] transition"
                         >
                             <IoCamera className="text-6xl text-[#BFAF92] mb-4" />
-                            <h3 className="text-xl font-semibold mb-2">Take Photo</h3>
-                            <p className="text-sm text-gray-600 text-center">
+                            <h3 className="text-[1.375rem] font-semibold mb-2">Take Photo</h3>
+                            <p className="text-[0.9625rem] text-gray-600 text-center">
                                 Use your camera to take a photo
                             </p>
-                            <p className="text-xs text-gray-500 mt-2">
+                            <p className="text-[0.825rem] text-gray-500 mt-2">
                                 Stand in good lighting for best results
                             </p>
                         </div>
@@ -527,27 +403,18 @@ return (
                         className="hidden"
                         />
                     </div>
-                    <div
-                        className="border-2 shrink max-h-[30vh] border-dashed border-[#BFAF92] rounded-2xl p-12 flex flex-col items-center justify-center cursor-pointer hover:bg-[#E8E4DC] transition"
-                        >
-                        <img 
-                            src={selectedProduct?.mainImg?.url} 
-                            alt={"Product"}
-                            className="w-full h-auto object-contain max-h-[30vh]"
-                        />
-                    </div>
                 </div>
 
                 ) : useCamera ? (
                 // Camera View
                 <div className="space-y-6">
-                    <div className="relative bg-black rounded-2xl overflow-hidden aspect-video">
+                    <div className="relative rounded-2xl overflow-hidden">
                         <video
                             ref={videoRef}
                             autoPlay
                             playsInline
                             muted
-                            className="w-full h-full object-cover"
+                            className="block h-auto w-full object-contain"
                         />
                         <canvas ref={canvasRef} className="hidden" />
                     </div>
@@ -570,224 +437,105 @@ return (
                 </div>
                 ) : (
                 // Try-On Processing View
-                <div className="max-h-[80vh] grid grid-rows-2 gap-6">
+                <div className="space-y-3">
                     {/* Original Photo */}
                     <div>
-                        <h3 className="text-lg font-semibold mb-2">Your Photo</h3>
-                        <div className="bg-black  max-h-[30vh] rounded-2xl overflow-hidden">
+                        <h3 className="text-[1.2375rem] font-semibold mb-2">Your Photo</h3>
+                        <div className="rounded-2xl overflow-hidden">
                             <img
                             src={userImage}
                             alt="Your photo"
-                            className="w-full object-contain max-h-[30vh]"
+                            className="block h-auto w-full object-contain"
                             />
                         </div>
                     </div>
-                    <div className="border-2 max-h-[30vh] border-dashed border-[#BFAF92] rounded-2xl p-12 flex flex-col items-center justify-center hover:bg-[#E8E4DC] transition">
-                        <img 
-                            src={selectedProduct?.mainImg?.url} 
-                            alt={"Product"}
-                            className="w-full h-auto object-contain max-h-[30vh]"
-                        />
-                    </div>
                 </div>
                 )}
             </div>
 
             
 
-            <div className="grow border-t border-[#434237] pt-4 px-2">
+            <div className="min-w-0 border-t border-[#434237] pt-4 px-2">
                 <div className="flex items-center gap-2 mb-4">
-                    <h3 className="text-xl font-semibold text-[#434237]"> Result</h3>
-                    <div className="relative">
-                        <button
-                            onClick={() => {
-                                setShowGuide(prev => prev && currentStep === 3 ? false : true);
-                                setCurrentStep(3);
-                            }}
-                            className="p-1 hover:bg-[#BFAF92]/20 rounded-full transition"
-                            title="Show guide"
-                        >
-                            <IoInformationCircleOutline className="text-2xl text-[#BFAF92]" />
-                        </button>
-                        {showGuide && currentStep === 3 && (
-                            <div className="absolute left-1/2 -translate-x-1/2 top-10 z-50 w-80 max-w-[90vw]">
-                                <div className="bg-white border border-[#BFAF92] rounded-2xl shadow-xl p-4">
-                                    <button
-                                        onClick={() => setShowGuide(false)}
-                                        className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100"
-                                    >
-                                        <IoClose className="text-sm" />
-                                    </button>
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="flex items-center justify-center w-7 h-7 rounded-full bg-[#BFAF92] text-white">
-                                            <HiSparkles className="text-base" />
-                                        </div>
-                                        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                            Virtual Try-On Guide
-                                        </span>
-                                    </div>
-                                    <h4 className="text-sm font-semibold text-[#1D1A05] mb-1">
-                                        {guideSteps[3].title}
-                                    </h4>
-                                    <p className="text-xs text-gray-700 mb-3">
-                                        {guideSteps[3].description}
-                                    </p>
-                                    <div className="flex justify-between items-center">
-                                        <button
-                                            onClick={() => setCurrentStep(2)}
-                                            className="text-xs px-3 py-1.5 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50"
-                                        >
-                                            Back
-                                        </button>
-                                        <button
-                                            onClick={() => setShowGuide(false)}
-                                            className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#BFAF92] text-white hover:bg-[#a89d7e]"
-                                        >
-                                            Got it
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-[1.375rem] font-semibold text-[#434237]">4. Result</h3>
+                    <button type="button" aria-label="Result history" onClick={() => openHistory("results")}
+                        className="rounded-full p-1 text-[#434237] hover:bg-[#BFAF92]/20">
+                        <IoTimeOutline className="text-[1.65rem]" />
+                    </button>
                 </div>
-                <div className="relative max-h-screen bg-black rounded-2xl overflow-hidden">
+                <div className="relative bg-[#e5e4e1] rounded-2xl overflow-hidden">
                     {processedImage ? (
+                    <figure>
                     <img
                         src={processedImage}
                         alt="Try-on result"
-                        className="w-auto"
+                        className="block h-auto w-full object-contain"
                     />
+                    </figure>
                     
                     ) : (
                     <div className="border-2  border-dashed border-[#BFAF92] rounded-2xl p-12 flex flex-col items-center justify-center hover:bg-[#E8E4DC] transition">
-                        <p className="text-gray-500">No result yet</p>
+                        <p className="text-[#434237]">No result yet</p>
                     </div>
                     )}
                 </div>
             </div>
             
-            <div  ref={productListRef} className="w-1/4 border-t border-[#434237] pt-4 px-2">
+            <div  ref={productListRef} className="min-w-0 text-right border-t border-[#434237] pt-4 px-2">
                 {/* Section Title */}
-                <div className="flex items-center gap-2 mb-4">
-                    <h3 className="text-xl font-semibold text-[#434237]">2. Select Product</h3>
-                    <div className="relative">
-                        <button
-                            onClick={() => {
-                                setShowGuide(prev => prev && currentStep === 1 ? false : true);
-                                setCurrentStep(1);
-                            }}
-                            className="p-1 hover:bg-[#BFAF92]/20 rounded-full transition"
-                            title="Show guide"
-                        >
-                            <IoInformationCircleOutline className="text-2xl text-[#BFAF92]" />
-                        </button>
-                        {showGuide && currentStep === 1 && (
-                            <div className="absolute right-0 top-10 z-50 w-80 max-w-[90vw]">
-                                <div className="bg-white border border-[#BFAF92] rounded-2xl shadow-xl p-4">
-                                    <button
-                                        onClick={() => setShowGuide(false)}
-                                        className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100"
-                                    >
-                                        <IoClose className="text-sm" />
-                                    </button>
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="flex items-center justify-center w-7 h-7 rounded-full bg-[#BFAF92] text-white">
-                                            <HiSparkles className="text-base" />
-                                        </div>
-                                        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                            Virtual Try-On Guide
-                                        </span>
-                                    </div>
-                                    <h4 className="text-sm font-semibold text-[#1D1A05] mb-1">
-                                        {guideSteps[1].title}
-                                    </h4>
-                                    <p className="text-xs text-gray-700 mb-3">
-                                        {guideSteps[1].description}
-                                    </p>
-                                    <div className="flex justify-between items-center">
-                                        <button
-                                            onClick={() => setCurrentStep(0)}
-                                            className="text-xs px-3 py-1.5 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50"
-                                        >
-                                            Back
-                                        </button>
-                                        <div className="flex gap-2">
-                                            <button
-                                                onClick={() => setShowGuide(false)}
-                                                className="text-xs text-gray-500 hover:underline"
-                                            >
-                                                Skip
-                                            </button>
-                                            <button
-                                                onClick={() => setCurrentStep(2)}
-                                                className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#BFAF92] text-white hover:bg-[#a89d7e]"
-                                            >
-                                                Next
-                                            </button>
-                                        </div>
-                                    </div>
+                <div className="flex justify-end items-center gap-2 mb-4">
+                    <h3 className="text-[1.375rem] font-semibold text-[#434237]">2. Select Product</h3>
+                    </div>
+                {userImageBlob ? (
+                    <>
+                        <div role="group" aria-label="Product preview" className="mb-4 rounded-xl border border-[#BFAF92] bg-[#F5F1E8] p-3">
+                            <h4 className="mb-2 font-semibold">Product preview</h4>
+                            {selectedItems.length ? (
+                                <div className="grid grid-cols-2 gap-2">
+                                    {selectedItems.map(item => (
+                                        <figure key={item.id}>
+                                            <img src={item.mainImg.url} alt="" className="aspect-square w-full rounded-md object-contain" />
+                                            <figcaption className="text-[0.9625rem]">{item.name}</figcaption>
+                                        </figure>
+                                    ))}
                                 </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-                <div className="border-[#BFAF92] border-4 grid grid-cols-2 rounded-2xl p-6 gap-4">
-                    {loading ? (
-                        <div className="col-span-2 text-center text-xl text-gray-500 py-12">Loading...</div>
-                    ) : error ? (
-                        <div className="col-span-2 text-center text-xl text-red-500 py-12">{error}</div>
-                    ) : products.length === 0 ? (
-                        <div className="col-span-2 text-center text-xl text-gray-400 py-12">No products found.</div>
-                    ) : (
-                        paginatedProducts.map((product) => (
-                        <div
-                            key={product.id}
-                            className="cursor-pointer "
-                        >
-                            {/* Product Image */}
-                            <div 
-                            onClick={() => handleProductClick(product)}
-                            className={`relative bg-[#E8E4DC]  overflow-hidden aspect-square ${
-                                selectedProduct === product
-                                    ? 'border-4 border-[#434237]'
-                                    : 'border-0'
-                                }`}
-                            >
-                                <img
-                                    src={product.mainImg?.url || product.image || ''}
-                                    alt={product.name}
-                                    className="max-w-full h-auto object-cover transition-transform duration-300"
-                                />
-                            </div>
-
-                            {/* Product Info */}
-                            <div
-                            onClick={() => navigate(`/product?id=${product.id}`)}
-                            className="space-y-1">
-                                <h3 className="text-sm font-normal text-gray-800 group-hover:underline">
-                                    {product.name}
-                                </h3>
-                            </div>
+                            ) : <p className="text-[0.9625rem]">Select a product to preview it here.</p>}
                         </div>
-                        ))
-                    )}
-                </div>
-                
-                {/* Pagination Dots */}
-                {totalPages > 1 && (
-                    <div className="flex justify-center items-center gap-4 pt-4 pb-3">
-                        {[...Array(totalPages)].map((_, i) => (
-                        <button
-                            key={i}
-                            onClick={() => setPage(i + 1)}
-                            className={`w-2 h-2 rounded-full focus:outline-none transition-all duration-150 ${page === i + 1 ? 'bg-[#BFAF92] shadow' : 'bg-gray-400'}`}
-                            aria-label={`Go to page ${i + 1}`}
-                        >
-                        </button>
-                        ))}
-                    </div>
-                )}
+                        <div className="mb-3 space-y-1 [&_details]:text-[0.9625rem] [&_button[aria-pressed=true]]:bg-[#D9CCB3] [&_button[aria-pressed=true]]:font-semibold">
+                            <p>Style preference</p>
+                            <TradeSelect label="Style preference" value={preference} options={[
+                                ["everyday", "Everyday"], ["going-out", "Going out"], ["work", "Work"],
+                                ["relax", "Relax"], ["beach", "Beach"],
+                            ]} onChange={value => { if (!isProcessing) setPreference(value); }} />
+                        </div>
+                        <div className="mb-3 space-y-1 [&_details]:text-[0.9625rem] [&_button[aria-pressed=true]]:bg-[#D9CCB3] [&_button[aria-pressed=true]]:font-semibold">
+                            <p>Gender preference</p>
+                            <TradeSelect label="Gender preference" value={audience} options={[
+                                ["all", "All"], ["men", "Men"], ["women", "Women"],
+                            ]} onChange={value => { if (!isProcessing) setAudience(value); }} />
+                        </div>
+                        {photoMode === "outfit" && (
+                            <button type="button" disabled={isProcessing} onClick={() => setPhotoMode("upper")}
+                                className="mx-auto mb-3 block rounded-md bg-[#E6DAC4] px-3 py-2 text-[0.9625rem] font-bold text-[#434237] underline">ONLY TRY A TOP</button>
+                        )}
+                        <p role="status" className="mb-3 text-[0.9625rem] font-bold text-[#434237]">
+                            {loading ? "Finding Shop suggestions…" : error || (products.length ?
+                                (photoMode === "outfit" ? "Select one top and one pair of trousers or shorts." : "Select one top.") :
+                                "No matching Shop items.")}
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                            {products.map(product => (
+                                <button key={product.id} type="button" disabled={isProcessing}
+                                    aria-pressed={selectedItems.includes(product)} onClick={() => handleProductClick(product)}
+                                    className={`rounded-lg border p-2 text-right ${selectedItems.includes(product)
+                                        ? "border-[#434237] bg-[#D9CCB3]" : "border-[#BFAF92] bg-[#fffaf1]"}`}>
+                                    <img src={product.mainImg.url} alt="" className="aspect-square w-full rounded object-cover" />
+                                    <span className="text-[0.9625rem]">{product.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </>
+                ) : <p className="text-[0.9625rem]">Upload or take a photo to see Shop suggestions.</p>}
             </div>
         </div>
             
@@ -795,74 +543,21 @@ return (
         <div className="mt-6 px-4 pb-8">
             {/* Section Title */}
             <div className="flex items-center justify-center gap-2 mb-4">
-                <h3 className="text-xl font-semibold text-[#434237]">3. Try It On</h3>
-                <div className="relative">
-                    <button
-                        onClick={() => {
-                            setShowGuide(prev => prev && currentStep === 2 ? false : true);
-                            setCurrentStep(2);
-                        }}
-                        className="p-1 hover:bg-[#BFAF92]/20 rounded-full transition"
-                        title="Show guide"
-                    >
-                        <IoInformationCircleOutline className="text-2xl text-[#BFAF92]" />
-                    </button>
-                    {showGuide && currentStep === 2 && (
-                        <div className="absolute left-1/2 -translate-x-1/2 top-10 z-50 w-80 max-w-[90vw]">
-                            <div className="bg-white border border-[#BFAF92] rounded-2xl shadow-xl p-4">
-                                <button
-                                    onClick={() => setShowGuide(false)}
-                                    className="absolute top-2 right-2 p-1 rounded-full hover:bg-gray-100"
-                                >
-                                    <IoClose className="text-sm" />
-                                </button>
-                                <div className="flex items-center gap-2 mb-2">
-                                    <div className="flex items-center justify-center w-7 h-7 rounded-full bg-[#BFAF92] text-white">
-                                        <HiSparkles className="text-base" />
-                                    </div>
-                                    <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                        Virtual Try-On Guide
-                                    </span>
-                                </div>
-                                <h4 className="text-sm font-semibold text-[#1D1A05] mb-1">
-                                    {guideSteps[2].title}
-                                </h4>
-                                <p className="text-xs text-gray-700 mb-3">
-                                    {guideSteps[2].description}
-                                </p>
-                                <div className="flex justify-between items-center">
-                                    <button
-                                        onClick={() => setCurrentStep(1)}
-                                        className="text-xs px-3 py-1.5 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50"
-                                    >
-                                        Back
-                                    </button>
-                                    <div className="flex gap-2">
-                                        <button
-                                            onClick={() => setShowGuide(false)}
-                                            className="text-xs text-gray-500 hover:underline"
-                                        >
-                                            Skip
-                                        </button>
-                                        <button
-                                            onClick={() => setCurrentStep(3)}
-                                            className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#BFAF92] text-white hover:bg-[#a89d7e]"
-                                        >
-                                            Next
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </div>
+                <h3 className="text-[1.375rem] font-semibold text-[#434237]">3. Try It On</h3>
             </div>
             <div ref={actionButtonsRef} className="flex gap-4 justify-center">
                 {!processedImage ? (
                 <>
                     <button
+                    onClick={reset}
+                    className="px-8 py-3 bg-gray-400 text-white rounded-full hover:bg-gray-500 transition font-semibold"
+                    >
+                    <IoRefresh className="inline mr-2" />
+                    Upload New Photo
+                    </button>
+                    <button
                     onClick={processVirtualTryOn}
-                    disabled={isProcessing}
+                    disabled={isProcessing || loading || !selectedProduct || !userImageBlob || (photoMode === "outfit" && !selectedBottom)}
                     className="px-8 py-3 bg-[#BFAF92] text-white rounded-full hover:bg-[#a89d7e] transition font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                     {isProcessing ? (
@@ -872,28 +567,14 @@ return (
                         </>
                     ) : (
                         <>
-                        <HiSparkles className="text-xl" />
-                        Try On This Product
+                        <HiSparkles className="text-[1.375rem]" />
+                        Try On
                         </>
                     )}
-                    </button>
-                    <button
-                    onClick={reset}
-                    className="px-8 py-3 bg-gray-400 text-white rounded-full hover:bg-gray-500 transition font-semibold"
-                    >
-                    <IoRefresh className="inline mr-2" />
-                    Upload New Photo
                     </button>
                 </>
                 ) : (
                 <>
-                    <button
-                    onClick={downloadResult}
-                    className="px-8 py-3 bg-[#BFAF92] text-white rounded-full hover:bg-[#a89d7e] transition font-semibold"
-                    >
-                        <IoDownload className="inline mr-2" />
-                        Download Result
-                    </button>
                     <button
                     onClick={reset}
                     className="px-8 py-3 bg-gray-400 text-white rounded-full hover:bg-gray-500 transition font-semibold"
@@ -901,21 +582,66 @@ return (
                         <IoRefresh className="inline mr-2" />
                         Try Again
                     </button>
+                    <button
+                    onClick={downloadResult}
+                    className="px-8 py-3 bg-[#BFAF92] text-white rounded-full hover:bg-[#a89d7e] transition font-semibold"
+                    >
+                        <IoDownload className="inline mr-2" />
+                        Download Result
+                    </button>
                 </>
                 )}
             </div>
         </div>
             
-        <div className="mt-2 p-6 font-Jsans">
-            <h2 className="text-2xl mb-4">Tips for Best Results:</h2>
-            <ul className="space-y-2 text-[#434237] text-sm font-light leading-relaxed">
-              <li>• Stand against a plain background</li>
-              <li>• Ensure good lighting (natural light works best)</li>
-              <li>• Face the camera directly with arms at your sides</li>
-              <li>• Wear fitted clothing for more accurate results</li>
-              <li>• Full body photos work better than close-ups</li>
-            </ul>
-        </div>
+        <dialog ref={historyDialog} aria-labelledby="try-on-history-title"
+            className="m-auto w-[min(94vw,52rem)] overflow-visible rounded-2xl border border-[#BFAF92] bg-[#fffaf1] p-5 text-[#434237] shadow-xl backdrop:bg-[#434237]/40"
+            onClose={() => setHistory([])}>
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 id="try-on-history-title" className="text-[1.2375rem] font-semibold">
+                    {historyKind === "photos" ? "Photo history" : "Result history"}
+                </h2>
+                <button type="button" aria-label="Close history" onClick={() => historyDialog.current.close()}><IoClose /></button>
+            </div>
+            {!history.length && <p className="text-[0.9625rem]">No saved images on this browser yet.</p>}
+            <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-4">
+                {history.slice(historyPage * historyPageSize, (historyPage + 1) * historyPageSize).map(item => (
+                    <HistoryImage key={item.id} item={item} disabled={isProcessing} onDelete={async () => {
+                        try {
+                            const remaining = await deleteTryOnHistory(historyKind, item.id);
+                            setHistory(remaining);
+                            setHistoryPage(page => Math.min(page, Math.max(0, Math.ceil(remaining.length / historyPageSize) - 1)));
+                            tryOnNotice("Image removed from history.");
+                        } catch {
+                            tryOnNotice("The image could not be deleted.");
+                        }
+                    }} onUse={() => {
+                        if (historyKind === "photos") {
+                            stopCamera();
+                            setPhotoMode(item.photoMode);
+                            setUserImageBlob(item.blob.slice());
+                            handleImageUpload(item.blob);
+                        } else {
+                            // The row unloads when the dialog closes, so keep a separate preview.
+                            const reader = new FileReader();
+                            reader.onload = () => setProcessedImage(reader.result);
+                            reader.readAsDataURL(item.blob);
+                        }
+                        historyDialog.current.close();
+                        tryOnNotice(historyKind === "photos" ? "Photo reused." : "Saved result restored.");
+                    }} />
+                ))}
+            </div>
+            {historyPageCount > 1 && (
+                <nav aria-label="History pages" className="mt-4 flex items-center justify-between gap-2 text-[0.9625rem]">
+                    <button type="button" disabled={historyPage === 0} onClick={() => setHistoryPage(page => page - 1)}
+                        className="rounded-md border border-[#BFAF92] px-3 py-1 disabled:opacity-40">Previous</button>
+                    <span aria-live="polite">Page {historyPage + 1} / {historyPageCount}</span>
+                    <button type="button" disabled={historyPage + 1 === historyPageCount} onClick={() => setHistoryPage(page => page + 1)}
+                        className="rounded-md border border-[#BFAF92] px-3 py-1 disabled:opacity-40">Next</button>
+                </nav>
+            )}
+        </dialog>
         <Footer/>
     </div>
 

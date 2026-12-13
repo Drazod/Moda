@@ -62,6 +62,18 @@ function ShopMenu({ label, options, selected, onSelect, openMenu, setOpenMenu, m
   );
 }
 
+// The first eight default Shop cards use verified colour variants, not replacement assets.
+const shopCoverColours = {
+  "08129_00": "pink",
+  "14531_00": "green",
+  "03493_00": "white",
+  "11412_00": "blue",
+  "03527_00": "orange",
+  "02304_00": "purple",
+  "11050_00": "brown",
+  "05898_00": "black",
+};
+
 const FashionTemplate = () => {
   // ============================================================================
   // HOOKS & STATE
@@ -221,7 +233,20 @@ const FashionTemplate = () => {
     oldest: (a, b) => date(a) - date(b) || a.id - b.id,
     newest: (a, b) => date(b) - date(a) || b.id - a.id,
   };
-  const filteredProducts = sort ? [...defaultProducts].sort(comparators[sort]) : defaultProducts;
+  const useShopCovers = !sort && !query && selectedCategory === "NEW" &&
+    !priceRange && !selectedSizes.length && !showOnlyAvailable;
+  const filteredProducts = sort ? [...defaultProducts].sort(comparators[sort]) :
+    useShopCovers ? defaultProducts.map((product, index) => {
+      const family = catalogVariant(product)?.family;
+      const colour = shopCoverColours[family];
+      if (index >= 8 || !colour) return product;
+      return products.find(candidate => {
+        const variant = catalogVariant(candidate);
+        return variant?.family === family && variant.colour === colour &&
+          candidate.mainImg?.url && isDiscoverable(candidate) &&
+          !candidate.description?.includes("not the selected color");
+      }) ?? product;
+    }) : defaultProducts;
 
   // ============================================================================
   // UTILITY FUNCTIONS
