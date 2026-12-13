@@ -61,7 +61,7 @@ export default function Header() {
     <header
       className={`fixed top-0 left-0 w-full grid ${
         isMobile ? "grid-cols-1" : "grid-cols-5"
-      } items-center text-[20px] px-12 py-2 z-30 font-Jsans transition-all duration-300 ${
+      } items-center text-[22px] px-3 md:px-6 xl:px-12 py-2 z-30 font-Jsans transition-all duration-300 ${
         scrolled ? "bg-[#BFAF92] text-black" : "bg-transparent text-black"
       }`}
     >
@@ -69,13 +69,13 @@ export default function Header() {
       {!isMobile && (
         <div className="flex ">
           <Link to="/">
-            <h1 className="text-[40px] font-dancing font-semibold mr-6">Moda</h1>
+            <h1 className="text-[44px] moda-wordmark mr-6">Moda</h1>
           </Link>
         </div>
       )}
 
       {/* Left: CTA */}
-      <div className="flex items-center space-x-6 col-span-2">
+      <div className="flex items-center space-x-3 xl:space-x-6 col-span-2">
         <Link to="/store">
           <button
             className="hover:text-gray-600 rounded-full py-2 px-4 transition-colors duration-300"
@@ -94,7 +94,7 @@ export default function Header() {
           Virtual Try-on 
         </Link>
       </div>
-      <div className="flex items-center space-x-6 col-span-1">
+      <div className="flex items-center space-x-3 xl:space-x-6 col-span-1">
         <Link to="/modattach" className="hover:text-gray-600" title="ModAttach">
           ModAttach
         </Link>
@@ -106,7 +106,7 @@ export default function Header() {
               onClick={() => setSearchOpen(true)}
               className="flex items-center space-x-2 hover:text-gray-600 cursor-pointer transition-all"
             >
-              <IoSearchOutline className="text-xl" />
+              <IoSearchOutline className="text-[22px]" />
               <span>Search</span>
             </button>
           ) : (
@@ -129,7 +129,7 @@ export default function Header() {
                 onClick={closeSearch}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
-                <IoCloseCircle className="text-xl" />
+                <IoCloseCircle className="text-[22px]" />
               </button>
             </form>
           )}
@@ -137,12 +137,12 @@ export default function Header() {
       </div>
 
       {/* Right: Nav + User + Cart */}
-      <div className="flex items-center font-light space-x-6 col-span-1 justify-end">
+      <div className="flex items-center font-light space-x-3 xl:space-x-6 col-span-1 justify-end">
         {user ? (
           <>
             <Link to="/profile" className="flex items-center space-x-2 hover:text-gray-600">
-              <FaUserCircle className="text-xl" />
-              <span className="text-base font-medium">{displayName}</span>
+              <FaUserCircle className="text-[22px]" />
+              <span className="text-[17.6px] font-medium">{displayName}</span>
             </Link>
             {/* <button
               onClick={logout}
@@ -153,8 +153,8 @@ export default function Header() {
           </>
         ) : (
           <Link to="/login" className="flex items-center space-x-2 hover:text-gray-600">
-            <FaUserCircle className="text-xl" />
-            <span className="text-base font-medium">Login</span>
+            <FaUserCircle className="text-[22px]" />
+            <span className="text-[17.6px] font-medium">Login</span>
           </Link>
         )}
 
@@ -166,13 +166,13 @@ export default function Header() {
           title="Cart"
           type="button"
         >
-          <FaShoppingCart className="text-xl hover:text-gray-600" />
+          <FaShoppingCart className="text-[22px] hover:text-gray-600" />
 
           {/* Badge */}
           {cartCount > 0 && (
             <span
               className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1
-                         rounded-full bg-black text-white text-[11px]
+                         rounded-full bg-black text-white text-[12.1px]
                          font-semibold leading-[18px] text-center"
             >
               {cartCount > 99 ? "99+" : cartCount}
@@ -180,7 +180,7 @@ export default function Header() {
           )}
         </button>
         <Link to="/chat" className="hover:text-gray-600" title="Messages">
-          <IoChatbubble className="text-2xl" />
+          <IoChatbubble className="text-[26.4px]" />
         </Link>
         <CartModal open={open} onClose={() => setOpen(false)} />
       </div>
@@ -188,7 +188,7 @@ export default function Header() {
       {isMobile && (
         <div className="flex justify-center mt-4">
           <Link to="/home">
-            <h1 className="text-[30px] font-dancing font-semibold">Moda</h1>
+            <h1 className="text-[33px] moda-wordmark">Moda</h1>
           </Link>
         </div>
       )}

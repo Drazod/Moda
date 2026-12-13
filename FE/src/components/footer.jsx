@@ -34,13 +34,13 @@ const Footer = () => {
   // if (error) return <p>Error: {error}</p>;
 
   return (
-    <footer className="bg-[#BFAF92] py-8 min-w-screen z-50 flex">
+    <footer className="bg-[#BFAF92] py-8 w-full z-50 flex text-[1.1rem] leading-[1.65rem]">
       <div className="container mx-auto px-4">
         {/* Footer Content */}
-        <div className="flex justify-between">
+        <div className="flex flex-wrap justify-between gap-8">
           {/* Logo Section */}
           <div>
-            <h2 className="text-3xl font-dancing font-semibold">
+            <h2 className="text-[33px] leading-10 moda-wordmark">
               Moda
             </h2>
             <p className="mt-2 text-gray-700">
@@ -54,7 +54,7 @@ const Footer = () => {
                 rel="noopener noreferrer"
                 aria-label="Instagram"
               >
-                <FaInstagram className="text-xl text-gray-600" />
+                <FaInstagram className="text-[22px] text-gray-600" />
               </a>
               <a
                 className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-200 hover:bg-gray-300"
@@ -63,7 +63,7 @@ const Footer = () => {
                 rel="noopener noreferrer"
                 aria-label="Facebook"
               >
-                <FaFacebookF className="text-xl text-gray-600" />
+                <FaFacebookF className="text-[22px] text-gray-600" />
               </a>
               <a
                 className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-200 hover:bg-gray-300"
@@ -72,7 +72,7 @@ const Footer = () => {
                 rel="noopener noreferrer"
                 aria-label="TikTok"
               >
-                <FaTiktok className="text-xl text-gray-600" />
+                <FaTiktok className="text-[22px] text-gray-600" />
               </a>
               <a
                 className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-200 hover:bg-gray-300"
@@ -81,20 +81,20 @@ const Footer = () => {
                 rel="noopener noreferrer"
                 aria-label="YouTube"
               >
-                <FaYoutube className="text-xl text-gray-600" />
+                <FaYoutube className="text-[22px] text-gray-600" />
               </a>
             </div>
 
 
-            <p className="mt-6 text-gray-500 text-sm">
-              Copyright 2023 MODA, Inc. Terms & Privacy
-              <span className="block">Phone number: {contact.phone_number}</span>
+            <p className="mt-6 text-gray-600 text-[0.9625rem]">
+              Copyright 2026 MODA, Inc. Terms &amp; Privacy
+              <span className="block">Contact: <a href="tel:0280112334">0280 112 334</a></span>
             </p>
 
           </div>
 
           {/* Links Section */}
-          <div className="flex space-x-16">
+          <div className="flex flex-wrap gap-6 sm:gap-16">
             {/* Blog Links */}
             <div>
               <h3 className="font-semibold text-gray-800">More on The Blog</h3>
