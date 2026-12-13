@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -45,15 +46,16 @@ const DashPdMTopSellingTable = () => {
     }, [products]);
 
     // Filter and sort products
-    const filtered = useMemo(() => {
+    const { matches, query } = useAdminList();
+  const filtered = useMemo(() => {
         const rows = category === 'All'
             ? products
             : products.filter(
                     (i) => (i.category?.name || 'Uncategorized') === category
                 );
         // Sort by totalSold/order count desc
-        return [...rows].sort((a, b) => (b.totalSold ?? 0) - (a.totalSold ?? 0));
-    }, [products, category]);
+        return rows.filter(p => matches(p.id,p.name,p.category?.name,p.totalSold)).sort((a, b) => (b.totalSold ?? 0) - (a.totalSold ?? 0));
+    }, [products, category, query]);
 
     return (
         <div className="bg-white p-6 rounded-2xl shadow-sm w-full mb-8">

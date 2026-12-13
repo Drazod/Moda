@@ -10,6 +10,8 @@ const DashPdM_Main = () => {
     const { user } = useAuth();
     const isHost = user?.role === 'HOST';
     
+  const [revision, setRevision] = useState(0);
+  const refreshLists = () => setRevision(n => n + 1);
     const [popupMode, setPopupMode] = useState(null); // null, 'add', 'edit', 'stock'
     const [selectedProduct, setSelectedProduct] = useState(null);
 
@@ -34,7 +36,7 @@ const DashPdM_Main = () => {
 
     return (
         <>
-        <DashPdMTopSellingTable />
+        <section className="mb-6 max-h-[34vh] overflow-auto rounded-2xl bg-white"><DashPdMTopSellingTable key={revision} /></section>
 
         {/* Unify */}
         <div className="flex items-center justify-between mb-4">
@@ -49,15 +51,17 @@ const DashPdM_Main = () => {
             )}
       </div>
 
-        <DashPdMProductsTable 
+        <section className="max-h-[55vh] overflow-auto rounded-2xl bg-white">
+        <DashPdMProductsTable key={revision}
             onEditProduct={isHost ? handleOpenEditPopup : null}
             onUpdateStock={!isHost ? handleOpenStockPopup : null}
             isHost={isHost}
         />
+        </section>
 
         {/* popup */}
         {popupMode === 'add' && isHost && (
-            <DashPdMProductForm 
+            <DashPdMProductForm onSaved={refreshLists}
                 mode="add"
                 product={null}
                 onClose={handleClosePopup}
@@ -65,7 +69,7 @@ const DashPdM_Main = () => {
         )}
         
         {popupMode === 'edit' && isHost && (
-            <DashPdMProductForm 
+            <DashPdMProductForm onSaved={refreshLists}
                 mode="edit"
                 product={selectedProduct}
                 onClose={handleClosePopup}
@@ -73,7 +77,7 @@ const DashPdM_Main = () => {
         )}
 
         {popupMode === 'stock' && !isHost && (
-            <DashPdMStockUpdate
+            <DashPdMStockUpdate onSaved={refreshLists}
                 product={selectedProduct}
                 onClose={handleClosePopup}
             />

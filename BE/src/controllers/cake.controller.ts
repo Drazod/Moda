@@ -466,14 +466,20 @@ export const deleteClothes = async (req: Request, res: Response) => {
 
         // Check if the cake exists before attempting to delete
         const cake = await prisma.clothes.findUnique({
-            where: { id: parseInt(id) }
+            where: { id: parseInt(id) },
+            select: { id: true, name: true, sku: true, _count: { select: {
+                transactionDetails: true, cartItems: true, c2cListings: true, inventory: true, sharedInMessages: true,
+            } } },
         });
 
         if (!cake) {
             return res.status(404).json({ message: 'Clothes not found' });
         }
 
-        // Delete the cake
+        if (cake.sku || Object.values(cake._count).some(count => count > 0)) {
+            return res.status(409).json({ message: 'This item is linked to a SKU or historical records and cannot be deleted.' });
+        }
+        // Only unreferenced, non-SKU records can be deleted from this tool.
         await prisma.clothes.delete({
             where: { id: parseInt(id) }
         });

@@ -4,7 +4,7 @@ import axiosInstance from '../../../configs/axiosInstance';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../context/AuthContext';
 
-const DashPdMStockUpdate = ({ product, onClose }) => {
+const DashPdMStockUpdate = ({ product, onClose, onSaved }) => {
     // ============================================================================
     // HOOKS & STATE
     // ============================================================================
@@ -105,6 +105,7 @@ const DashPdMStockUpdate = ({ product, onClose }) => {
                 sizes: sizesToAdd
             });
             toast.success('Stock added to branch successfully');
+            onSaved?.();
             onClose();
             window.location.reload();
         } catch (err) {

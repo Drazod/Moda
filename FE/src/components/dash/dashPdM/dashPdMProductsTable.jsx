@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 import React, { useEffect, useState } from 'react';
 import { IoPencil, IoTrashOutline, IoAddCircleOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
@@ -5,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../../context/AuthContext';
 
 const DashPdMProductsTable = ({ onEditProduct, onUpdateStock, isHost }) => {
+    const { matches, compare, asc, change } = useAdminList();
     const { user } = useAuth();
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -22,13 +24,7 @@ const DashPdMProductsTable = ({ onEditProduct, onUpdateStock, isHost }) => {
                 }
                 
                 const res = await axiosInstance.get('/clothes/list', { params });
-                if (user.managedBranch?.code) {
-                setProducts(res.data.clothes);
-                console.log(res.data.clothes);
-                }
-                else {
-                setProducts(res.data);
-                }
+                setProducts(Array.isArray(res.data) ? res.data : res.data.clothes || []);
             } catch (err) {
                 setError('Failed to load products');
             } finally {
@@ -42,12 +38,12 @@ const DashPdMProductsTable = ({ onEditProduct, onUpdateStock, isHost }) => {
         if (!confirm('Are you sure you want to delete this product?')) return;
         
         try {
-            await axiosInstance.delete(`/clothes/${productId}`);
+            await axiosInstance.delete(`/clothes/delete/${productId}`);
             toast.success('Product deleted successfully');
             // Refresh the list
             setProducts(products.filter(p => p.id !== productId));
         } catch (err) {
-            toast.error('Failed to delete product');
+            toast.error(err.response?.data?.message || 'Failed to delete product');
         }
     };
 
@@ -69,7 +65,7 @@ const DashPdMProductsTable = ({ onEditProduct, onUpdateStock, isHost }) => {
                         </tr>
                     </thead>
                     <tbody>
-                        {products.map((product) => {
+                        {products.filter(p => matches(p.id,p.sku,p.name,p.category?.name,p.price)).sort(compare).map((product) => {
                             const stock = Array.isArray(product.sizes)
                                 ? product.sizes.reduce((sum, s) => sum + (s.quantity || 0), 0)
                                 : '-';
