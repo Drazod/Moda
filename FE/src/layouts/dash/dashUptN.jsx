@@ -6,13 +6,10 @@ import DashUptNNoticeForm from '../../components/dash/dashUptN/dashUptNNoticeFor
 import DashUptNVoucherForm from '../../components/dash/dashUptN/dashUptNVoucherForm';
 
 const DashUptN_Main = () => {
-  const [popup, setPopup] = useState(null); // [null, 'addNotice', 'editNotice', 'addVoucher']
-  const [selectedNotice, setSelectedNotice] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const refreshLists = () => setRevision(n => n + 1);
+  const [popup, setPopup] = useState(null); // null, addNotice, addVoucher
 
-  const handleOpenEditNotice = (notice) => {
-    setSelectedNotice(notice);
-    setPopup('editNotice');
-  };
 
   const handleClosePopup = () => setPopup(null);
 
@@ -25,7 +22,7 @@ const DashUptN_Main = () => {
           <IoAdd className="mr-2 text-lg" /> Add notice
         </button>
       </div>
-      <DashUptNNoticesList onEditNotice={handleOpenEditNotice} />
+      <DashUptNNoticesList key={`notices-${revision}`} />
 
       {/* vouchers */}
       <div className="flex items-center justify-between mt-12 mb-4">
@@ -34,12 +31,12 @@ const DashUptN_Main = () => {
           <IoAdd className="mr-2 text-lg" /> Add voucher
         </button>
       </div>
-      <DashUptNVouchersTable />
+      <p className="mb-3 text-sm text-gray-600">Stock: remaining uses before pending reservations. Audience: Public or Assigned. Grants: assigned recipients. Held: pending payment reservations. Used: completed redemptions.</p>
+      <DashUptNVouchersTable key={`vouchers-${revision}`} />
 
       {/* conditional */}
-      {popup === 'addNotice' && <DashUptNNoticeForm mode="add" onClose={handleClosePopup} />}
-      {popup === 'editNotice' && <DashUptNNoticeForm mode="edit" notice={selectedNotice} onClose={handleClosePopup} />}
-      {popup === 'addVoucher' && <DashUptNVoucherForm onClose={handleClosePopup} />}
+      {popup === 'addNotice' && <DashUptNNoticeForm onSaved={refreshLists} mode="add" onClose={handleClosePopup} />}
+      {popup === 'addVoucher' && <DashUptNVoucherForm onSaved={refreshLists} onClose={handleClosePopup} />}
     </>
   );
 };

@@ -1,9 +1,11 @@
+import { useAdminList } from "../dashHeader";
 import { displayVoucherCode } from '../../../utils/deliveryStatus';
 import React, { useEffect, useState } from 'react';
 import axiosInstance from '../../../configs/axiosInstance';
 import { IoPencil, IoTrashOutline } from 'react-icons/io5';
 
 const DashUptNVouchersTable = () => {
+    const { matches, compare } = useAdminList();
     const [coupons, setCoupons] = useState([]);
     const [recipients,setRecipients] = useState([]);
     const [recipient,setRecipient] = useState('');
@@ -75,7 +77,8 @@ const DashUptNVouchersTable = () => {
         }
     };
 
-    return (
+    const visibleCoupons = coupons.filter(c => matches(c.id,displayVoucherCode(c.couponCode),c.description,c.audience,c.assignments?.map(a => a.user.email))).sort(compare);
+  return (
         <div className="bg-white p-6 rounded-2xl shadow-sm w-full">
             {/* Edit Form (inline) */}
             {editingId && (
@@ -116,7 +119,7 @@ const DashUptNVouchersTable = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        {coupons.map((c) => (
+                        {visibleCoupons.map((c) => (
                             <tr key={c.id} className="border-b last:border-b-0">
                                 <td className="py-4">{c.id}</td>
                                 <td className="py-4">{displayVoucherCode(c.couponCode)}</td>

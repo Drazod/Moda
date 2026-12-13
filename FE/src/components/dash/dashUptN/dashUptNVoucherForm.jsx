@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { IoClose, IoCloudUploadOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
 
-const DashUptNVoucherForm = ({ onClose, onCreated }) => {
+const DashUptNVoucherForm = ({ onClose, onCreated, onSaved }) => {
     const [form, setForm] = useState({
         discountType: 'PERCENT', audience: 'ASSIGNED', couponCode: '',
         description: '',
@@ -36,9 +36,10 @@ const DashUptNVoucherForm = ({ onClose, onCreated }) => {
             });
             handleReset();
             if (onCreated) onCreated();
+            onSaved?.();
             if (onClose) onClose();
         } catch (err) {
-            setError('Failed to create voucher');
+            setError(err.response?.data?.message || 'Failed to create voucher');
         } finally {
             setLoading(false);
         }

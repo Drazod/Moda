@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { IoClose, IoCloudUploadOutline } from 'react-icons/io5';
 import axiosInstance from '../../../configs/axiosInstance';
 
-const DashUptNNoticeForm = ({ mode, notice, onClose, onCreated }) => {
+const DashUptNNoticeForm = ({ mode, notice, onClose, onCreated, onSaved }) => {
     const isEditMode = mode === 'edit';
     const [form, setForm] = useState({
         title: isEditMode && notice ? notice.title : '',
@@ -41,9 +41,16 @@ const DashUptNNoticeForm = ({ mode, notice, onClose, onCreated }) => {
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
+    const [saving, setSaving] = useState(false);
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (saving) return;
+        if (!form.pages.length || (form.pages.includes('welcome page') && !image)) {
+            setError('Choose a page. A Welcome Page notice also needs an image.');
+            return;
+        }
         setError(null);
+        setSaving(true);
         try {
             const data = new FormData();
             data.append('title', form.title);
@@ -55,13 +62,16 @@ const DashUptNNoticeForm = ({ mode, notice, onClose, onCreated }) => {
                 data.append('image', image);
             }
             await axiosInstance.post('/notice', data, {
-                headers: { 'Content-Type': 'multipart/form-data' },
+                headers: { 'Content-Type': undefined },
             });
             handleReset();
             if (onCreated) onCreated();
+            onSaved?.();
             if (onClose) onClose();
         } catch (err) {
-            setError('Failed to create notice');
+            setError(err.response?.data?.message || err.response?.data?.error || 'Failed to create notice');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -99,7 +109,7 @@ const DashUptNNoticeForm = ({ mode, notice, onClose, onCreated }) => {
                                 required
                                 size={4}
                             >
-                                <option value="welcomepage">Welcome Page</option>
+                                <option value="welcome page">Welcome Page</option>
                                 <option value="homepage">Home Page</option>
                                 <option value="profile">Profile Page</option>
                                 <option value="others">Others</option>
@@ -114,7 +124,7 @@ const DashUptNNoticeForm = ({ mode, notice, onClose, onCreated }) => {
                     {error && <div className="text-red-500 text-sm mt-2">{error}</div>}
                     <div className="flex justify-end space-x-4 mt-8">
                         <button type="button" onClick={handleReset} className="px-8 py-3 rounded-lg bg-red-500 text-white font-semibold">Reset</button>
-                        <button type="submit" className="px-8 py-3 rounded-lg bg-gray-800 text-white font-semibold">Confirm</button>
+                        <button type="submit" disabled={saving} className="px-8 py-3 rounded-lg bg-gray-800 text-white font-semibold">Confirm</button>
                     </div>
                 </form>
             </div>

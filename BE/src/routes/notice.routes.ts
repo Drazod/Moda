@@ -103,7 +103,7 @@ noticeRoute.get("/admin", authMiddleware, authorize(["ADMIN", "HOST"]), getAdmin
 noticeRoute.post('/',
     upload.fields([
         { name: 'image'}
-    ]), authMiddleware, authorize(["ADMIN"]),
+    ]), authMiddleware, authorize(["ADMIN", "HOST"]),
     createNotice);
 
 /**
@@ -132,7 +132,7 @@ noticeRoute.post('/',
  *       200:
  *         description: Notice state updated
  */
-noticeRoute.put("/:id/state", authMiddleware, authorize(["ADMIN"]), updateNoticeState);
+noticeRoute.put("/:id/state", authMiddleware, authorize(["ADMIN", "HOST"]), updateNoticeState);
 
 /**
  * @swagger
@@ -151,7 +151,7 @@ noticeRoute.put("/:id/state", authMiddleware, authorize(["ADMIN"]), updateNotice
  *       200:
  *         description: Notice deleted
  */
-noticeRoute.delete("/:id", authMiddleware, authorize(["ADMIN"]), deleteNotice);
+noticeRoute.delete("/:id", authMiddleware, authorize(["ADMIN", "HOST"]), deleteNotice);
 
 
 export default noticeRoute;

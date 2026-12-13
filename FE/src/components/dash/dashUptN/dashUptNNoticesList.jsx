@@ -1,3 +1,4 @@
+import { useAdminList } from "../dashHeader";
 // src/components/dash/dashUptN/DashUptNNoticesTable.jsx
 import React, { useEffect, useState } from "react";
 import { IoPencil, IoTrashOutline } from "react-icons/io5";
@@ -14,6 +15,7 @@ const Pill = ({ active }) => (
 );
 
 export default function DashUptNNoticesTable({ onEditNotice, onDeleted }) {
+    const { matches, compare } = useAdminList();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
@@ -34,6 +36,9 @@ export default function DashUptNNoticesTable({ onEditNotice, onDeleted }) {
         list.map((n) => ({
           id: n.id ?? n._id,
           title: n.title ?? "—",
+          subtitle: n.subtitle,
+          content: n.content,
+          createdAt: n.createdAt,
           pages: Array.isArray(n.pages) ? n.pages : [],
           state: !!n.state,
           updatedAt: n.updatedAt ?? n.createdAt ?? null,
@@ -84,6 +89,7 @@ export default function DashUptNNoticesTable({ onEditNotice, onDeleted }) {
     }
   };
 
+  const visibleRows = rows.filter(r => matches(r.id,r.title,r.subtitle,r.content,r.pages)).sort(compare);
   return (
     <div className="bg-white rounded-2xl p-6 shadow-sm w-full overflow-hidden">
       {err && <div className="mb-3 text-red-600">{err}</div>}
@@ -92,11 +98,11 @@ export default function DashUptNNoticesTable({ onEditNotice, onDeleted }) {
         <table className="w-full text-sm table-fixed">
           {/* cố định width để bảng không “nhảy” */}
           <colgroup>
-            <col className="w-[8%]" />   {/* Id */}
-            <col className="w-[40%]" />  {/* Title */}
-            <col className="w-[24%]" />  {/* Pages */}
-            <col className="w-[12%]" />  {/* Active */}
-            <col className="w-[16%]" />  {/* Actions */}
+            <col className="w-[8%]" />
+            <col className="w-[40%]" />
+            <col className="w-[24%]" />
+            <col className="w-[12%]" />
+            <col className="w-[16%]" />
           </colgroup>
 
         <thead className="text-gray-500 border-b">
@@ -118,14 +124,14 @@ export default function DashUptNNoticesTable({ onEditNotice, onDeleted }) {
                 </td>
               </tr>
             ))
-          ) : rows.length === 0 ? (
+          ) : visibleRows.length === 0 ? (
             <tr>
               <td colSpan={5} className="py-8 text-center text-gray-500">
                 No notices.
               </td>
             </tr>
           ) : (
-            rows.map((r) => (
+            visibleRows.map((r) => (
               <tr key={r.id} className="border-b last:border-b-0">
                 <td className="py-4">{r.id}</td>
                 <td className="py-4 font-medium truncate">{r.title}</td>
@@ -151,7 +157,7 @@ export default function DashUptNNoticesTable({ onEditNotice, onDeleted }) {
                 <td className="py-4 pr-2">
                   <div className="flex justify-end items-center space-x-4">
                     <IoPencil
-                      onClick={() => onEditNotice?.(r)}
+                      hidden={!onEditNotice} onClick={() => onEditNotice?.(r)}
                       className="cursor-pointer text-green-500 hover:text-green-700 text-lg"
                       title="Edit"
                       aria-label="Edit notice"
