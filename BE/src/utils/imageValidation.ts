@@ -1,104 +1,69 @@
 import sharp from 'sharp';
-import Human from '@vladmandic/human';
+import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import type Human from '@vladmandic/human';
 
-// Cache the Human instance to avoid reloading
-let humanInstance: Human | null = null;
+let poseModel: Promise<Human> | undefined;
 
-async function getHuman() {
-  if (!humanInstance) {
-    console.log('Initializing Human library for person detection...');
-    humanInstance = new Human({
-      backend: 'wasm',
-      wasmPath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/',
-      modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human/models',
-      face: { enabled: true },
-      body: { enabled: true },
-      hand: { enabled: false },
-      object: { enabled: false },
-      gesture: { enabled: false },
-    });
-    await humanInstance.load();
-    console.log('✓ Human library initialized with WASM backend');
-  }
-  return humanInstance;
+async function loadPoseModel() {
+  const dist = dirname(require.resolve('@vladmandic/human'));
+  const { Human: WasmHuman } = require(join(dist, 'human.node-wasm.js')) as { Human: typeof Human };
+  const human = new WasmHuman({
+    backend: 'wasm',
+    wasmPath: join(dirname(require.resolve('@tensorflow/tfjs-backend-wasm')), '/'),
+    modelBasePath: pathToFileURL(join(dist, '../models/')).href,
+    body: { enabled: true },
+    face: { enabled: false },
+    hand: { enabled: false },
+    object: { enabled: false },
+    gesture: { enabled: false },
+    filter: { enabled: false },
+  });
+  // The WASM build uses TFJS HTTP loaders by default, including for file URLs.
+  // Load the bundled MoveNet graph and weights without a network request.
+  const model = pathToFileURL(join(dist, '../models/movenet-lightning.json')).href;
+  human.tf.io.registerLoadRouter((url: string | string[]) => {
+    if (url !== model) return null;
+    return { load: async () => {
+      const { weightsManifest, ...graph } = JSON.parse(await readFile(fileURLToPath(model), 'utf8'));
+      const buffers = await Promise.all(weightsManifest.flatMap((group: { paths: string[] }) =>
+        group.paths.map(path => readFile(fileURLToPath(new URL(path, model))))));
+      const bytes = Buffer.concat(buffers);
+      return { ...graph,
+        weightSpecs: weightsManifest.flatMap((group: { weights: unknown[] }) => group.weights),
+        weightData: Uint8Array.from(bytes).buffer,
+      };
+    } };
+  });
+  await human.load();
+  return human;
 }
 
-/**
- * Validate if an image contains a human/person using ML
- * Uses @vladmandic/human for face and body detection
- * @param imageBuffer - Buffer containing the image data
- * @returns Object with validation result
- */
-export async function validateHumanImage(imageBuffer: Buffer): Promise<{
-  isValid: boolean;
-  confidence?: number;
-  reason?: string;
-  detections?: { faces: number; bodies: number; persons: number };
-}> {
-  try {
-    const human = await getHuman();
-
-    // Convert buffer to image that Human can process
-    const image = await sharp(imageBuffer)
-      .resize(640, 640, { fit: 'inside' })
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-
-    // Detect humans in the image
-    const result = await human.detect(image.data, {
-      width: image.info.width,
-      height: image.info.height,
-      channels: image.info.channels,
-    } as any);
-
-    const faceCount = result.face?.length || 0;
-    const bodyCount = result.body?.length || 0;
-    const personCount = Math.max(faceCount, bodyCount);
-
-    // Check if any person is detected
-    if (personCount === 0) {
-      return {
-        isValid: false,
-        reason: 'No person detected in the image',
-        detections: {
-          faces: faceCount,
-          bodies: bodyCount,
-          persons: personCount,
-        },
-      };
-    }
-
-    // Get confidence from best detection
-    const faceConfidence = result.face?.[0]?.faceScore || 0;
-    const bodyConfidence = result.body?.[0]?.score || 0;
-    const bestConfidence = Math.max(faceConfidence, bodyConfidence);
-
-    // Require at least 40% confidence (Human library is more conservative)
-    if (bestConfidence < 0.4) {
-      return {
-        isValid: false,
-        confidence: bestConfidence,
-        reason: `Person detected but confidence too low (${(bestConfidence * 100).toFixed(1)}%)`,
-        detections: {
-          faces: faceCount,
-          bodies: bodyCount,
-          persons: personCount,
-        },
-      };
-    }
-
-    return {
-      isValid: true,
-      confidence: bestConfidence,
-      detections: {
-        faces: faceCount,
-        bodies: bodyCount,
-        persons: personCount,
-      },
-    };
-  } catch (error) {
-    console.error('Error validating human image:', error);
+/** A local pose check; it does not infer identity, measurements, or gender. */
+export async function validateHumanImage(imageBuffer: Buffer, fullBody = false) {
+  poseModel ??= loadPoseModel().catch(error => {
+    poseModel = undefined;
     throw error;
+  });
+  const human = await poseModel;
+  const { data, info } = await sharp(imageBuffer).resize(384, 384, { fit: 'inside' })
+    .removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+  const tensor = human.tf.tensor3d(new Uint8Array(data), [info.height, info.width, 3], 'int32');
+  try {
+    const result = await human.detect(tensor);
+    const [person] = result.body;
+    if (!person || result.body.length !== 1) return { isValid: false, reason: 'Use a photo of one person.' };
+    const visible = (part: string) => person.keypoints.some(point => point.part === part && (point.score ?? 0) >= 0.25);
+    if (!visible('leftShoulder') || !visible('rightShoulder')) {
+      return { isValid: false, reason: 'Make sure both shoulders are visible.' };
+    }
+    if (fullBody && !['leftHip', 'rightHip', 'leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle'].every(visible)) {
+      return { isValid: false, reason: 'Upload a full-body photo with both legs and feet visible, or try one top.' };
+    }
+    return { isValid: true };
+  } finally {
+    tensor.dispose();
   }
 }
 

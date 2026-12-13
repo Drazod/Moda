@@ -36,7 +36,7 @@ function loadEncoder() {
 let encoder: ReturnType<typeof loadEncoder> | undefined;
 let cache: { key: string; pending: Promise<number[][]> } | undefined;
 
-async function embed(input: string | string[]) {
+export async function embed(input: string | string[]) {
   encoder ??= loadEncoder().catch(error => {
     encoder = undefined;
     throw error;
@@ -45,7 +45,7 @@ async function embed(input: string | string[]) {
   return (await model(input, { pooling: 'mean', normalize: true })).tolist() as number[][];
 }
 
-async function catalogVectors(texts: string[]) {
+export async function catalogVectors(texts: string[]) {
   const key = createHash('sha256').update(JSON.stringify(texts)).digest('hex');
   if (cache?.key === key) return cache.pending;
   const pending = (async () => {
