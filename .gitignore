@@ -1,3 +1,5 @@
+Git Ignore file for the project
+
 # files
 tmp1.txt
 tmp2.txt
@@ -6,11 +8,17 @@ Improve.txt
 VNPay.txt
 User-Chat.txt
 
-MODA_HANDOVER.md
-MODA_DEMO_STATUS.md
+MODA_RECAP_1.md
+MODA_RECAP_2.md
+MODA_RECAP_3.md
+MODA_REPORT.md
+
 
 # folders
 clothes
+clothes_upt
+clothes_tryon
+Note_Extra
 /FE/public/demo-catalog-v2/
 
 # Local API diagnostics (may contain payment request metadata)
@@ -20,3 +28,11 @@ BE/.vnpay-tunnel.log
 
 # Local ngrok diagnostics
 BE/.ngrok-tunnel.log
+BE/GMAIL_API_SETUP.md
+FE/ALLOCATION_FLOW_DIAGRAM.txt
+FE/API_INTEGRATION_GUIDE.md
+FE/FRIENDS_CHAT_FEATURE.md
+FE/IMPLEMENTATION_CHECKLIST.md
+FE/INVENTORY_ALLOCATION_GUIDE.md
+FE/QUICK_REFERENCE.md
+BE/E2E_ENCRYPTION_SETUP.md
