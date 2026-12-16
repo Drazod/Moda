@@ -23,7 +23,7 @@ Note_Extra
 
 # Local API diagnostics (may contain payment request metadata)
 BE/.vnpay-api.log
-
+BE/khanh-bakery.json
 BE/.vnpay-tunnel.log
 
 # Local ngrok diagnostics
